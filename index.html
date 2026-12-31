@@ -21,7 +21,7 @@
 </main><div class="toast" id="toast" role="status"></div><div class="modal" id="modal"><article role="dialog" aria-modal="true"><div class="icon" id="modalIcon">✉</div><div class="caption" id="modalStep"></div><h2 id="modalTitle"></h2><p id="modalBody"></p><button class="primary" id="modalYes"></button><button class="secondary" id="modalNo"></button></article></div>
 <script>
 'use strict';
-const $=id=>document.getElementById(id),KEY='quartermaster-career-v03',GUIDE='quartermaster-dispatch-guide-v1',now=()=>Date.now(),clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
+const $=id=>document.getElementById(id),LEGACY_KEY='quartermaster-career-v03',KEY='quartermaster-career-v04',GUIDE='quartermaster-dispatch-guide-v1',now=()=>Date.now(),clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const VEH=[
 {name:'On foot',icon:'♟',capacity:2,cost:0,xp:0,speed:4,pays:[3,5,7],times:[45,90,150],desc:'Hand-carried letters and parcels'},
 {name:'Backpack',icon:'▣',capacity:8,cost:8,xp:1,speed:4,pays:[5,8,12],times:[60,130,240],desc:'Carry heavier and multiple parcels'},
@@ -60,8 +60,14 @@ const CARGO=[['Dispatch papers','Letters','Small parcel'],['Post sack','Medical 
 const RANKS=[{name:'Messenger',xp:0},{name:'Senior courier',xp:4},{name:'Dispatcher',xp:9},{name:'Transport officer',xp:28},{name:'Logistics manager',xp:66},{name:'Quartermaster',xp:130}];
 const fresh=()=>({version:3,locationRules:1,money:3,xp:0,completed:0,nextId:2,selected:1,assets:[{id:1,type:0,crew:'You',at:0,jobs:[],seq:0}],logs:[],last:now()});
 let s=fresh(),tab='dispatch',mode='jobs',follow=false,pendingReport=null;
-function load(){try{let saved=JSON.parse(localStorage.getItem(KEY));if(saved?.version===3&&Array.isArray(saved.assets)&&saved.assets.length&&Number.isFinite(saved.money)&&Number.isFinite(saved.xp)){s=saved;if(!s.locationRules){s.assets.forEach(a=>{if(a.jobs.length>1)a.jobs=a.jobs.slice(0,1)});s.locationRules=1}if(!s.assets.some(a=>a.id===s.selected))s.selected=s.assets[0].id}}catch{}}
-function save(){s.last=now();try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}}
+let savedSnapshot='',saveRevision=0;
+function validSave(v){return v?.version===3&&Array.isArray(v.assets)&&v.assets.length&&Number.isFinite(v.money)&&Number.isFinite(v.xp)}
+function stateSignature(v){const {last,revision,...rest}=v;return JSON.stringify(rest)}
+function normalizeSave(v){if(!v.locationRules){v.assets.forEach(a=>{if(a.jobs.length>1)a.jobs=a.jobs.slice(0,1)});v.locationRules=1}if(!v.assets.some(a=>a.id===v.selected))v.selected=v.assets[0].id;return v}
+function load(){try{let current=JSON.parse(localStorage.getItem(KEY)||'null'),legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)||'null');if(validSave(current)){s=normalizeSave(current);saveRevision=s.revision||0;savedSnapshot=stateSignature(s)}else if(validSave(legacy)){s=normalizeSave(legacy);savedSnapshot='';saveRevision=0;}}catch{}}
+function adoptSaved(v){s=normalizeSave(v);saveRevision=s.revision||0;savedSnapshot=stateSignature(s);follow=!!selected().jobs.length;mode='jobs'}
+function save(){s.last=now();let sig=stateSignature(s);if(sig===savedSnapshot)return;try{let disk=JSON.parse(localStorage.getItem(KEY)||'null');if(validSave(disk)&&(disk.revision||0)>saveRevision){adoptSaved(disk);return}s.revision=++saveRevision;localStorage.setItem(KEY,JSON.stringify(s));savedSnapshot=sig}catch{}}
+window.addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{let v=JSON.parse(e.newValue);if(validSave(v)&&(v.revision||0)>saveRevision){adoptSaved(v);render()}}catch{}});
 function money(v){return '£'+Math.floor(v).toLocaleString('en-GB')}
 function time(v){v=Math.max(0,Math.ceil(v));const h=Math.floor(v/3600),m=Math.floor(v%3600/60),sec=v%60;return h?h+'h '+m+'m':m?m+'m '+(sec?sec+'s':''):sec+'s'}
 function selected(){return s.assets.find(a=>a.id===s.selected)||s.assets[0]}
