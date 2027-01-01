@@ -131,12 +131,12 @@ class Batch {
     if(this.count){for(const [name,n] of [['position',3],['normal',3],['color',4]]){let a=this.geometry.attributes[name];a.clearUpdateRanges();a.addUpdateRange(0,this.count*n);a.needsUpdate=true;}}}
 }
 function makeSky(scene){
-  const u={uTime:{value:0},uCloud:{value:.2},uLight:{value:1},uMist:{value:0},uSun:{value:new T.Vector3(-.55,.25,.8)}};
+  const u={uTime:{value:0},uCloud:{value:.2},uLight:{value:1},uNight:{value:0},uMist:{value:0},uSun:{value:new T.Vector3(-.55,.25,.8)}};
   const m=new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthWrite:false,vertexShader:`
     varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
   `,fragmentShader:`
     varying vec3 vDir;
-    uniform float uTime,uCloud,uLight,uMist;uniform vec3 uSun;
+    uniform float uTime,uCloud,uLight,uNight,uMist;uniform vec3 uSun;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
     float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.05+vec2(17.2,8.1);a*=.5;}return v;}
@@ -144,7 +144,7 @@ function makeSky(scene){
       vec3 d=normalize(vDir);float h=max(d.y,0.);
       vec3 horizon=mix(vec3(.13,.18,.22),vec3(.29,.31,.30),uLight);
       vec3 zenith=mix(vec3(.018,.039,.083),vec3(.065,.09,.12),uLight);
-      vec3 col=mix(horizon,zenith,pow(h,.42));
+      horizon=mix(horizon,vec3(.009,.015,.030),uNight);zenith=mix(zenith,vec3(.0015,.003,.010),uNight);vec3 col=mix(horizon,zenith,pow(h,.42));
       float s=max(dot(d,normalize(uSun)),0.);
       float glow=pow(s,9.)*.68+pow(s,52.)*.75+pow(s,900.)*2.5;
       col+=vec3(.85,.72,.49)*glow*uLight*(1.-uCloud*.68);
@@ -152,7 +152,7 @@ function makeSky(scene){
       float n=fbm(p),cloud=smoothstep(.43-uCloud*.19,.67-uCloud*.12,n);
       float shade=fbm(p+vec2(.38,.25));
       vec3 cloudCol=mix(vec3(.055,.073,.095),vec3(.38,.40,.39),clamp(uLight*.35+shade*.71+pow(s,4.)*.3,0.,1.));
-      col=mix(col,cloudCol,cloud*(.68+uCloud*.25)*smoothstep(.004,.10,h));
+      vec2 starUV=vec2(atan(d.z,d.x)*95.,asin(clamp(d.y,-1.,1.))*95.);vec2 cell=floor(starUV),local=fract(starUV)-.5;float seed=hash(cell);float star=(1.-smoothstep(.025,.13,length(local)))*step(.965,seed)*smoothstep(.04,.2,h);vec3 moonDir=normalize(vec3(.38,.45,-.81));float md=length(d-moonDir);float moon=1.-smoothstep(.012,.016,md);col+=uNight*(vec3(.72,.79,.94)*star*(.5+seed*.5)+vec3(.78,.83,.91)*moon+vec3(.08,.11,.19)*exp(-md*24.));cloudCol=mix(cloudCol,vec3(.012,.019,.035)+vec3(.06,.07,.09)*exp(-md*8.),uNight);col=mix(col,cloudCol,cloud*(.68+uCloud*.25)*smoothstep(.004,.10,h));
       col=mix(col,horizon,exp(-h*12.)*(.30+uMist*.42));
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>
@@ -319,15 +319,15 @@ function render(labels=[]){
       const res=mode==='high'?1536:768;e.sun.shadow.mapSize.set(res,res);if(e.sun.shadow.map){e.sun.shadow.map.dispose();e.sun.shadow.map=null}}
     e.camera.far=Math.max(150,(frame.far||85)+35);e.camera.fov=2*Math.atan(h/(2*f))*180/Math.PI;e.camera.updateProjectionMatrix();e.camera.projectionMatrix.elements[9]=-.12;
     e.camera.position.set(-cam[0],cam[1],cam[2]);e.camera.lookAt(-focus[0],focus[1],focus[2]);e.sky.sky.position.copy(e.camera.position);
-    const sunAngle=(weather.hour-6)*Math.PI/12,day=clamp((weather.light-.25)/.75,0,1),cloud=weather.cloud;
+    const sunAngle=(weather.hour-6)*Math.PI/12,day=clamp((weather.light-.25)/.75,0,1),cloud=weather.cloud,night=1-clamp(Math.min((weather.hour-4.5)/2,(20.5-weather.hour)/2),0,1);
     const fogColor=new T.Color().setRGB(.43*day+.13,.44*day+.14,.43*day+.16,T.SRGBColorSpace);
-    e.scene.fog.color.copy(fogColor);e.scene.fog.density=(front?.024:.0165)/Math.sqrt(frame.range||1)+weather.mist*.033+weather.rain*.013;
+    fogColor.lerp(new T.Color(0x111b30),night);e.scene.fog.color.copy(fogColor);e.scene.fog.density=(front?.024:.0165)/Math.sqrt(frame.range||1)+weather.mist*.033+weather.rain*.013;
     e.ambient.color.set(day>.35?0xbec5c9:0x657c9b);e.ambient.intensity=.72+day*(1.10+cloud*.45);
     e.sun.color.set(day>.4?0xffdfb7:0x9baad3);e.sun.intensity=day*(3.0-cloud*1.65)+.12;
     const dir=new T.Vector3(-.38,Math.max(.13,Math.sin(sunAngle)*.43),.84).normalize();
     e.sun.target.position.set(-focus[0],0,focus[2]);e.sun.position.copy(e.sun.target.position).addScaledVector(dir,32);
-    e.sky.u.uTime.value=t;e.sky.u.uLight.value=day;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
-    uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=.10+weather.wetness*.70;uniforms.uTime.value=t;uniforms.uWater.value=water&&!frame.barge?1:0;
+    e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
+    uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=(.10+weather.wetness*.70)*(1-night*.85);uniforms.uTime.value=t;uniforms.uWater.value=water&&!frame.barge?1:0;
     updateScenery(e,frame);updateRain(e,frame);e.damage=frame.damage||0;e.triangles=0;for(const b of Object.values(e.batches)){b.upload();e.triangles+=b.count/3}
     e.renderer.render(e.scene,e.camera);overlays(e,labels,d);
     e.element.hidden=false;e.hud.hidden=false;label(true);frame=null;return true;
