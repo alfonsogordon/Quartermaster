@@ -662,7 +662,16 @@ function worldTerrainCell(x,y){
  const unit=Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN/1000;
  const ix=Math.floor((x-WORLD_W*.5)/(unit*24)),iy=Math.floor((y-WORLD_H*.5)/(unit*24));
  const hash=(Math.imul(ix,73856093)^Math.imul(iy,19349663))>>>0;
- return {ix,iy,hash,tint:hash%4};
+ return sharedTerrainChunk(ix,iy);
+}
+// Fixed 24 metre world cells; cache only deterministic geographic data.
+const terrainChunks=new Map();
+function sharedTerrainChunk(ix,iy){
+ const key=ix+':'+iy;if(terrainChunks.has(key))return terrainChunks.get(key);
+ const seed=(Math.imul(ix,73856093)^Math.imul(iy,19349663))>>>0,r=rand(seed);
+ const cell={ix,iy,seed,tint:seed%4,tree:r()<.34,ox:4+r()*16,oy:4+r()*16,height:3+r()*3};
+ if(terrainChunks.size>=4096)terrainChunks.delete(terrainChunks.keys().next().value);
+ terrainChunks.set(key,cell);return cell;
 }
 function sceneContext(viewer,at=now(),preview=false){
  const positions=staffWorldFrame(at),self=positions.get(viewer.id),current=self?.pose||staffPose(viewer,WORLD_W,WORLD_H,at),dir=self?.dir||current.direction||siteHeading(current.location),ref=current.point,metric=self?.metric||worldEdgeMetric(viewer,current,dir),scale=metric.scale,nx=-dir[1],ny=dir[0],local=(x,y)=>{const dx=x-ref[0],dy=y-ref[1];return{x:(dx*nx+dy*ny)*scale,z:(dx*dir[0]+dy*dir[1])*scale}},actor=self?local(self.x,self.y):{x:laneFor(viewer.type),z:0};
@@ -956,10 +965,17 @@ const rearCols=['#788664','#80906b','#74815f','#87936f'],mudCols=['#77705e','#79
 const groundCols=water&&!barge?['#6a9295','#729b9c','#789d9d','#719599']:air?['#8b9c84','#96a58f','#899983','#9bab92']:ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
 const roadCols=(ww1?['#8a7b67','#8e7f6b','#887965','#8c7d69']:['#a28f78','#a8957e','#ad9980','#a5927a']).map((c,i)=>mixColor(c,ww1?['#62564b','#64584c','#60554a','#63574b'][i]:['#887968','#8d7e6d','#928272','#8a7a69'][i],wet)),rutColor=mixColor('#6b5c4d','#403a33',wet),puddleColor=mixColor('#655849','#a6aca6',wet);
 const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,z1],[a+x2,y,z1],[b+x2,y,z2],[b+x1,y,z2]],c,alpha)};
+// Draw globally aligned terrain squares once, rather than strips moving with the vehicle.
+const terrainUnit=Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN/1000,terrainCenter=worldTerrainCell(...world.ref),terrainRadius=Math.ceil(90*range/24);
+faces=terrainFaces;
+for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
+ const cell=sharedTerrainChunk(ix,iy),corners=[[ix,iy],[ix+1,iy],[ix+1,iy+1],[ix,iy+1]].map(([x,y])=>world.local(WORLD_W*.5+x*24*terrainUnit,WORLD_H*.5+y*24*terrainUnit));
+ add(corners.map(p=>[p.x,-.025,p.z]),groundCols[cell.tint]);
+}
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=(n+1)*segment-travel,r1=road(z1),r2=road(z2),rng=rand(((sceneSign<0?-n-1:n)+100000)*7919),tint=Math.floor(rng()*4);
  faces=terrainFaces;
- for(let k=-4;k<4;k++){const x1=k*9*range,x2=(k+1)*9*range,cell=worldTerrainCell(...world.global(road((z1+z2)/2)+(x1+x2)/2,(z1+z2)/2)),c=groundCols[cell.tint];band(z1,z2,x1,x2,-.025,c)}
+
  if(water||air)continue;
  faces=roadFaces;const width=rail?1.8:2.65;band(z1,z2,-width,width,.01,rail?'#77796f':roadCols[tint]);
  faces=vergeFaces;if(!rail){band(z1,z2,2.65,3.65,.018,weather.season==='Winter'?'#9b9f93':ww1?'#796f5d':'#92917b');band(z1,z2,-3.65,-2.65,.018,ww1?'#79705d':'#98927b')}
