@@ -657,16 +657,23 @@ function staffWorldFrame(at=now()){
  }
  return poses
 }
+// Shared geographic terrain sampling, independent of transport and route heading.
+function worldTerrainCell(x,y){
+ const unit=Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN/1000;
+ const ix=Math.floor((x-WORLD_W*.5)/(unit*24)),iy=Math.floor((y-WORLD_H*.5)/(unit*24));
+ const hash=(Math.imul(ix,73856093)^Math.imul(iy,19349663))>>>0;
+ return {ix,iy,hash,tint:hash%4};
+}
 function sceneContext(viewer,at=now(),preview=false){
  const positions=staffWorldFrame(at),self=positions.get(viewer.id),current=self?.pose||staffPose(viewer,WORLD_W,WORLD_H,at),dir=self?.dir||current.direction||siteHeading(current.location),ref=current.point,metric=self?.metric||worldEdgeMetric(viewer,current,dir),scale=metric.scale,nx=-dir[1],ny=dir[0],local=(x,y)=>{const dx=x-ref[0],dy=y-ref[1];return{x:(dx*nx+dy*ny)*scale,z:(dx*dir[0]+dy*dir[1])*scale}},actor=self?local(self.x,self.y):{x:laneFor(viewer.type),z:0};
- return{positions,current,dir,ref,local,actor,...metric}
+ const global=(x,z)=>[ref[0]+(x*nx+z*dir[0])/scale,ref[1]+(x*ny+z*dir[1])/scale];return{positions,current,dir,ref,local,global,actor,...metric}
 }
 function sharedStaffNearby(viewer,w,h,at=now(),preview=false,scene=null){
  const world=scene||sceneContext(viewer,at,preview),{current,dir,local,actor}=world,list=[];
  for(const other of world.positions.values()){
   if(!preview&&other.asset.id===viewer.id)continue;
   const p=local(other.x,other.y),base=local(...other.pose.point),approx=Math.hypot(p.x-actor.x,p.z-actor.z);
-  if(approx>90*drawRange()||Math.abs(p.z)>74*drawRange()||Math.abs(p.x)>30)continue;
+  if(approx>90*drawRange()||Math.abs(p.z)>74*drawRange()||Math.abs(p.x)>30*drawRange())continue;
   const dot=other.dir[0]*dir[0]+other.dir[1]*dir[1],cross=-other.dir[0]*dir[1]+other.dir[1]*dir[0],angle=Math.atan2(cross,dot);
   list.push({asset:other.asset,pose:other.pose,z:p.z,x:p.x,side:base.x,angle,site:other.pose.moving?null:other.pose.location,slot:other.slot,approx});
  }
@@ -952,7 +959,7 @@ const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=(n+1)*segment-travel,r1=road(z1),r2=road(z2),rng=rand(((sceneSign<0?-n-1:n)+100000)*7919),tint=Math.floor(rng()*4);
  faces=terrainFaces;
- for(let k=-4;k<4;k++){const x1=k*9*range,x2=(k+1)*9*range,c=groundCols[(tint+(k+20)*3)%4];band(z1,z2,x1,x2,-.025,c)}
+ for(let k=-4;k<4;k++){const x1=k*9*range,x2=(k+1)*9*range,cell=worldTerrainCell(...world.global(road((z1+z2)/2)+(x1+x2)/2,(z1+z2)/2)),c=groundCols[cell.tint];band(z1,z2,x1,x2,-.025,c)}
  if(water||air)continue;
  faces=roadFaces;const width=rail?1.8:2.65;band(z1,z2,-width,width,.01,rail?'#77796f':roadCols[tint]);
  faces=vergeFaces;if(!rail){band(z1,z2,2.65,3.65,.018,weather.season==='Winter'?'#9b9f93':ww1?'#796f5d':'#92917b');band(z1,z2,-3.65,-2.65,.018,ww1?'#79705d':'#98927b')}
