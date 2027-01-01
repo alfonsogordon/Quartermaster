@@ -711,11 +711,13 @@ function geographicWater(x,y){
  const scale=MAP_WORLD_SPAN*1000/Math.min(WORLD_W,WORLD_H);
  let sea=false;
  for(const {a,b,kind} of worldWaterGeography()){
-  const width=(kind==='sea'?18000:4.4)/scale;
+  const width=(kind==='sea'?85000:4.4)/scale;
   if(x<Math.min(a[0],b[0])-width||x>Math.max(a[0],b[0])+width||y<Math.min(a[1],b[1])-width||y>Math.max(a[1],b[1])+width)continue;
   const dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
-  if(Math.hypot(x-a[0]-u*dx,y-a[1]-u*dy)<width){if(kind==='canal')return 'canal';sea=true}
+  const wx=(x-WORLD_W*.5)*scale/1000,wy=(y-WORLD_H*.5)*scale/1000,shore=kind==='sea'?width*(.72+.18*Math.sin(wx*.041)+.10*Math.cos(wy*.067+wx*.023)):width;
+  if(Math.hypot(x-a[0]-u*dx,y-a[1]-u*dy)<shore){if(kind==='canal')return 'canal';sea=true}
  }
+ if(sea){for(const p of PLACES){if(p.kind==='port')continue;const px=WORLD_W*.5+p.wx*Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN,py=WORLD_H*.5+p.wy*Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN;if(Math.hypot(x-px,y-py)*scale<12000)return 'land'}}
  return sea?'sea':'land';
 }
 function sceneContext(viewer,at=now(),preview=false){
