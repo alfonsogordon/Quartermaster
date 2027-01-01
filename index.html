@@ -905,7 +905,7 @@ const geom=world.current.geometry,progress=world.current.progress,total=(geom?.l
 const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
 const focusX=preview?road(10)-9:actorX,focusY=preview?1.15:targetY+(air?flightAltitude(progress,!stationary):0),focusZ=preview?6:actorZ;const cam=[focusX+sy*cp*ry,focusY+sp*ry,focusZ-cy*cp*ry],right=[cy,0,sy],up=[-sp*sy,cp,sp*cy],forward=[-sy*cp,-sp,cy*cp];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cameraPoint=p=>{let q=[p[0]-cam[0],p[1]-cam[1],p[2]-cam[2]];return[dot(q,right),dot(q,up),dot(q,forward)]};
-const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=(barge?125:85)*drawRange();let faces=[];
+const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=150*drawRange();let faces=[];
 const shadowFaces=[];let sceneryScope=null;
 const gpu=window.QMGraphics?.begin({w,h,d,f,cam,focus:[focusX,focusY,focusZ],weather,travel,t,water,barge,air,front,damage,road,preview,stationary,far,range:drawRange()});
 function clipPlane(points,limit,keep){let out=[];for(let i=0;i<points.length;i++){let x=points[i],y=points[(i+1)%points.length],xi=keep(x[2],limit),yi=keep(y[2],limit);if(xi)out.push(x);if(xi!==yi){let u=(limit-x[2])/(y[2]-x[2]);out.push([x[0]+(y[0]-x[0])*u,x[1]+(y[1]-x[1])*u,limit])}}return out}
@@ -924,7 +924,7 @@ ctx.fillStyle=water?'#769ea2':air?'#b0c4b6':weather.season==='Winter'?'#c3c8bb':
 const orbX=w*(.17+.66*((weather.hour+6)%24/24)),orbOpacity=(1-weather.cloud)*(1-weather.mist);if(orbOpacity>.005&&horizon>18*d){const oy=Math.max(12*d,horizon*.43),r=48*d,glow=ctx.createRadialGradient(orbX,oy,2*d,orbX,oy,r);glow.addColorStop(0,'#fff0bb91');glow.addColorStop(.35,'#f5dfae30');glow.addColorStop(1,'#f5dfae00');ctx.globalAlpha=orbOpacity*(1-darkness);ctx.fillStyle=glow;ctx.fillRect(orbX-r,oy-r,r*2,r*2);ctx.globalAlpha=1;for(const [color,radius,opacity] of [['#f2e6b4',12,1-darkness],['#d3d8d0',9,darkness]]){ctx.globalAlpha=orbOpacity*opacity;ctx.fillStyle=color;ctx.beginPath();ctx.arc(orbX,Math.max(16*d,horizon*.43),radius*d,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
 }
 // Stable world tiles: integer IDs, shared vertices and explicit surface passes.
-const range=drawRange(),tileRange=Math.ceil(30*range),segment=3,slot0=Math.floor(travel/segment),terrainFaces=[],roadFaces=[],vergeFaces=[],detailFaces=[],trackFaces=[],wet=weather.wetness;
+const range=drawRange(),tileRange=Math.ceil(52*range),segment=3,slot0=Math.floor(travel/segment),terrainFaces=[],roadFaces=[],vergeFaces=[],detailFaces=[],trackFaces=[],wet=weather.wetness;
 const rearCols=['#788664','#80906b','#74815f','#87936f'],mudCols=['#77705e','#79715f','#7b7360','#746d5c'],warGround=rearCols.map((c,i)=>mixColor(c,mudCols[i],damage));
 const groundCols=water&&!barge?['#6a9295','#729b9c','#789d9d','#719599']:air?['#8b9c84','#96a58f','#899983','#9bab92']:ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
 const roadCols=(ww1?['#8a7b67','#8e7f6b','#887965','#8c7d69']:['#a28f78','#a8957e','#ad9980','#a5927a']).map((c,i)=>mixColor(c,ww1?['#62564b','#64584c','#60554a','#63574b'][i]:['#887968','#8d7e6d','#928272','#8a7a69'][i],wet)),rutColor=mixColor('#6b5c4d','#403a33',wet),puddleColor=mixColor('#655849','#a6aca6',wet);
@@ -932,7 +932,7 @@ const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=(n+1)*segment-travel,r1=road(z1),r2=road(z2),rng=rand(((sceneSign<0?-n-1:n)+100000)*7919),tint=Math.floor(rng()*4);
  faces=terrainFaces;
- for(let k=-4;k<4;k++){const x1=k*9*range,x2=(k+1)*9*range,c=groundCols[(tint+(k+20)*3)%4];band(z1,z2,x1,x2,-.025,c)}
+ for(let k=-4;k<4;k++){const x1=k*24*range,x2=(k+1)*24*range,c=groundCols[(tint+(k+20)*3)%4];band(z1,z2,x1,x2,-.025,c)}
  if(barge){faces=roadFaces;band(z1,z2,-4.4,4.4,.006,'#729b9c');for(const side of [-1,1]){const x=side*4.4;band(z1,z2,x-.12,x+.12,.011,'#706c56')}continue;}
  if(water||air)continue;
  faces=roadFaces;const width=rail?1.8:2.65;band(z1,z2,-width,width,.01,rail?'#77796f':roadCols[tint]);
@@ -958,7 +958,7 @@ for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=z1+segment,r=rand((n+100000)*1879+sceneA*37+sceneB*53);
  faces=terrainFaces;
- if(water&&!barge){const bank=28;for(const side of [-1,1]){const a=side<0?-36*range:bank,b=side<0?-bank:36*range;band(z1,z2,a,b,-.005,ww1?warGround[Math.floor(r()*4)]:['#788361','#858b68','#707c59'][Math.floor(r()*3)]);}}
+ if(water&&!barge){const bank=28;for(const side of [-1,1]){const a=side<0?-96*range:bank,b=side<0?-bank:96*range;band(z1,z2,a,b,-.005,ww1?warGround[Math.floor(r()*4)]:['#788361','#858b68','#707c59'][Math.floor(r()*3)]);}}
  if(air){for(const side of [-1,1])for(let k=0;k<3;k++){const x=side*(5+k*10*range),a=Math.min(x,x+side*9*range),b=Math.max(x,x+side*9*range);band(z1,z2,a,b,.002,(ww1?warGround:['#87966c','#a49b70','#77895f','#b0a77e'])[Math.floor(rand((Math.floor(n/6)+100000)*331+k*71+side*17)()*4)]);}}
  faces=vergeFaces;
  if(barge){for(const side of [-1,1]){let x=side*4.4;band(z1,z2,x-.24,x+.24,.012,'#a19a83');band(z1,z2,side<0?-7.1:5.1,side<0?-5.1:7.1,.016,'#b1a18a');}}
