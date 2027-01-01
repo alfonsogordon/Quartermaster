@@ -41,10 +41,10 @@ jobs:
       - run: npm run test:browser
       - name: Select Android signing path
         env:
-          KEY: ${{ secrets.QM_ALPHA_KEYSTORE_BASE64 }}
-          PASSWORD: ${{ secrets.QM_ALPHA_KEYSTORE_PASSWORD }}
-          ALIAS: ${{ secrets.QM_ALPHA_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.QM_ALPHA_KEY_PASSWORD }}
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [[ -n "$KEY" && -n "$PASSWORD" ]]; then
             umask 077
@@ -90,7 +90,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee apk-signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
-          grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+          if [[ "$QM_MODE" == 'ci-sign' ]]; then
+            EXPECTED_CERT="$(keytool -exportcert -keystore "$QM_SIGNING_FILE" -storepass:env QM_SIGNING_PASSWORD -alias "$QM_SIGNING_ALIAS" | sha256sum | cut -d' ' -f1)"
+            grep -Fqi "certificate SHA-256 digest: $EXPECTED_CERT" apk-signature.txt
+          else
+            grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+          fi
           EXPECTED_CODE="$(node -p 'require("./package.json").version.split(".").at(-1)')"
           grep -q "versionCode='$EXPECTED_CODE'" apk-package.txt
           unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
