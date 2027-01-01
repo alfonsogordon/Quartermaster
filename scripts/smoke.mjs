@@ -15,6 +15,8 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+http.address().port);
   await page.getByRole('button',{name:'Skip',exact:true}).click();
+  await page.waitForFunction(()=>window.QMGraphics?.active===true);
+  assert.equal(await page.evaluate(()=>window.QMGraphics.stats.failed),false);
   await page.locator('button').filter({hasText:'Send'}).first().click();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
   assert.equal(await page.evaluate(()=>window.QMGraphics.mode),'balanced');
