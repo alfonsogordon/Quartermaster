@@ -1126,6 +1126,39 @@ for(let n=slot0-18;n<=slot0+18;n++){
  else if(rail){if(n%6===0){let x=road(z)+3.2;post(x,z);box(x,.42,z,.38,.84,.38,['#9a927b','#676456','#817b68']);}}
  else if(n%4===0){for(const side of [-1,1]){let x=road(z)+side*5;box(x,.45,z,.12,.9,.12,['#a08c6c','#71634e','#88765c']);box(x,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}
 }
+// Period infrastructure, placed in stable route slots.
+for(let n=slot0-22;n<=slot0+22;n++){
+ const z=n*segment-travel,x=road(z),stone=['#a69b86','#746e60','#908675'],wood=['#897356','#5f503d','#77634a'],iron=['#777d76','#4c5551','#626a63'];
+ if(barge&&n%37===0){
+  // Raised bridge deck leaves the navigation channel unobstructed.
+  for(const side of [-1,1]){box(x+side*4.65,1.6,z,1.1,3.2,2.8,stone);box(x+side*6.4,.55,z,2.4,1.1,2.8,stone);}
+  box(x,3.3,z,10.5,.42,2.7,stone);
+  for(const side of [-1,1]){box(x,3.85,z+side*1.25,10.5,.68,.23,stone);}
+ }
+ if(barge&&n%43===12){
+  // Lock chamber and animated gate leaves open as the vessel approaches.
+  for(const side of [-1,1]){box(x+side*3.7,.48,z, .65,.96,11,stone);box(x+side*4.4,.12,z,1.1,.24,11,wood);}
+  for(const end of [-1,1])for(const side of [-1,1]){
+   const zz=z+end*4.5,open=clamp(1-Math.abs(zz-actorZ)/18,0,1),angle=side*end*open*Math.PI/2;
+   const hinge=x+side*3.35,dx=-side*1.65*Math.cos(angle),dz=side*1.65*Math.sin(angle);
+   box(hinge+dx,.55,zz+dz,3.3,1.1,.18,wood,angle);
+  }
+ }
+ if(rail&&n%41===8){
+  const side=1;box(x+side*3.5,.23,z,2.4,.46,13,stone);
+  box(x+side*5.4,1.35,z,3.2,2.7,6,stone);
+  box(x+side*5.4,2.85,z,3.8,.3,6.6,wood);
+  for(let k=-2;k<=2;k++){box(x+side*2.8,1.3,z+k*2,.12,2.1,.12,iron);}
+  box(x+side*3.3,2.4,z,1.8,.16,10,wood);
+ }
+ if(water&&!barge&&n%31===5){
+  const side=n%2?1:-1,xx=side*23;
+  box(xx,.28,z,12,.56,14,stone);box(xx-side*7,.3,z,8,.6,2.4,wood);
+  for(let k=-2;k<=2;k++)box(xx-side*10,.5,z+k*.5,.18,1,.18,wood);
+  box(xx+side*2,1.2,z,4,2.4,5,stone);box(xx+side*2,2.55,z,4.5,.3,5.5,wood);
+ }
+ if(air&&n%31===0){for(const side of [-1,1]){let xx=side*15;box(xx,.9,z,3,1.8,4,stone);box(xx,1.95,z,3.5,.3,4.5,wood);}}
+}
 if(railSight){const z=ambientTrainZ(motionTime,sceneA,sceneB);if(z!==null)freight(z)}
 const dest=PLACES[j.to],locZ=destinationZ;
 if((air||water)&&(stationary||total*(1-progress)<44))drawSite(j.to,locZ);
