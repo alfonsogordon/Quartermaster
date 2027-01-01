@@ -49,7 +49,7 @@ try {
     const ranges=[];for(let i=0;i<4;i++){ranges.push(drawRange());document.getElementById('drawDistance').click()}
     return {ranges,initialRange,currentRange:drawDistance,lanes:[laneFor(0),laneFor(4),laneFor(10)],special:list.some(j=>j.requiredType===a.type),generic:list.some(j=>j.requiredType==null),weights:list.every(j=>j.weight<=VEH[a.type].capacity),near,rear,version:alphaNumber(ALPHA_VERSION),comparison:alphaNumber('1.0.0-alpha.10')>alphaNumber('1.0.0-alpha.9')};
   });
-  assert.equal(features.version,10);assert(features.comparison);
+  assert.equal(features.version,11);assert(features.comparison);
   assert.deepEqual(features.ranges.slice().sort((a,b)=>a-b),[1,1.5,2,3]);assert.equal(features.initialRange,features.currentRange);
   assert(features.lanes.every(x=>x<0));assert(features.special&&features.generic&&features.weights);
   assert(features.near>features.rear);
@@ -97,7 +97,7 @@ try {
   assert.equal(await page.locator('#devUnlock').innerText(),'THE SUPPLY CORPS');
   assert.match(await page.locator('#apkDownload').getAttribute('href'),/TheSupplyCorps-alpha\.apk$/);
   assert.equal(await page.evaluate(()=>KEY),'quartermaster-career-v05');
-  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 10/);
+  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 11/);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'v1-dispatch.png'});
   console.log('Passed: new job, GPU rendering, quality cycling, classic fallback, map, reload/save.');
