@@ -44,7 +44,7 @@ function texture(seed,kind){
   tex.colorSpace=T.NoColorSpace;return tex;
 }
 const texMud=texture(1916,'road'),texEarth=texture(1914,'earth'),texSurface=texture(1920,'surface');
-const layers=['terrain','water','road','verge','detail','track','model','shadow','translucent'];
+const layers=['glow','terrain','water','road','verge','detail','track','model','shadow','translucent'];
 const palette=new Map();
 function color(c){
   if(palette.has(c))return palette.get(c);
@@ -52,6 +52,7 @@ function color(c){
 }
 const uniforms={uTravel:{value:0},uWet:{value:0},uTime:{value:0},uWater:{value:0},uDamage:{value:0}};
 function material(kind){
+  if(kind==='glow')return new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false});
   if(kind==='water'){const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.19,metalness:.12});m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.vertexShader='varying vec3 vWater;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWater=position;');shader.fragmentShader='varying vec3 vWater; uniform float uTime,uTravel;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat wave=sin(vWater.x*4.1+vWater.z*1.8+uTravel*1.8+uTime*.8)*sin(vWater.z*3.2+uTravel*3.2-uTime*.7);diffuseColor.rgb*=.83+wave*.14;').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal+vec3(sin(vWater.z*3.2+uTravel*3.2-uTime*.7)*.09,cos(vWater.x*4.1+uTime*.8)*.08,0.));');};return m;}
   const transparent=kind==='detail'||kind==='shadow'||kind==='translucent';
   const ground=['terrain','road','verge','detail','track'].includes(kind);
@@ -94,7 +95,7 @@ class Batch {
   constructor(kind,scene){
     this.kind=kind;this.capacity=0;this.count=0;this.mesh=new T.Mesh(new T.BufferGeometry(),material(kind));
     this.mesh.frustumCulled=false;this.mesh.castShadow=kind==='model';this.mesh.receiveShadow=kind!=='shadow'&&kind!=='translucent';
-    this.mesh.renderOrder=kind==='shadow'?3:kind==='detail'?2:kind==='translucent'?4:0;
+    this.mesh.renderOrder=kind==='glow'?5:kind==='shadow'?3:kind==='detail'?2:kind==='translucent'?4:0;
     scene.add(this.mesh);this.grow(4096);
   }
   grow(n){
@@ -267,10 +268,10 @@ function init(){
   const sun=new T.DirectionalLight(0xffd7a0,2.65);sun.castShadow=true;scene.add(sun,sun.target);
   Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:95});
   sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00025;sun.shadow.normalBias=.065;sun.shadow.radius=3;
-  const lantern=new T.PointLight(0xffc17b,0,18,1.6);scene.add(lantern);const batches=Object.fromEntries(layers.map(k=>[k,new Batch(k,scene)]));
+  const lantern=new T.PointLight(0xffc17b,0,18,1.6);scene.add(lantern);const localLights=Array.from({length:4},()=>{const l=new T.PointLight(0xffb76a,0,9,2);scene.add(l);return l});const batches=Object.fromEntries(layers.map(k=>[k,new Batch(k,scene)]));
   const sky=makeSky(scene),scenery=makeScenery(scene),rain=makeRain(scene),environment=makeEnvironment(renderer,scene);
   element.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;lastError='WebGL context lost';hide()});
-  return {renderer,element,hud,hctx:hud.getContext('2d'),scene,camera,ambient,sun,lantern,batches,sky,scenery,rain,environment,sizeKey:'',triangles:0};
+  return {renderer,element,hud,hctx:hud.getContext('2d'),scene,camera,ambient,sun,lantern,localLights,batches,sky,scenery,rain,environment,sizeKey:'',triangles:0};
 }
 function begin(data){
   if(mode==='classic'||failed){hide();return false}
@@ -327,11 +328,11 @@ function render(labels=[]){
     e.sun.color.set(day>.4?0xffdfb7:0x9baad3);e.sun.intensity=day*(3.0-cloud*1.65)+.28;
     const dir=new T.Vector3(-.38,Math.max(.13,Math.sin(sunAngle)*.43),.84).normalize();
     e.sun.target.position.set(-focus[0],0,focus[2]);e.sun.position.copy(e.sun.target.position).addScaledVector(dir,32);
-    const lamp=frame.lamp;e.lantern.intensity=lamp?lamp.strength*28:0;if(lamp)e.lantern.position.set(-lamp.x,lamp.y,lamp.z);e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
+    const lamp=frame.lamp;e.lantern.intensity=lamp?lamp.strength*28:0;if(lamp)e.lantern.position.set(-lamp.x,lamp.y,lamp.z);const nearby=(frame.localLights||[]).sort((a,b)=>Math.hypot(a.x-focus[0],a.z-focus[2])-Math.hypot(b.x-focus[0],b.z-focus[2]));e.localLights.forEach((l,i)=>{const p=nearby[i];l.intensity=p?p.strength*12:0;if(p)l.position.set(-p.x,p.y,p.z)});e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
     uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=(.10+weather.wetness*.70)*(1-night*.85);uniforms.uTime.value=t;uniforms.uWater.value=water&&!frame.barge?1:0;
     updateScenery(e,frame);updateRain(e,frame);e.damage=frame.damage||0;e.triangles=0;for(const b of Object.values(e.batches)){b.upload();e.triangles+=b.count/3}
     e.renderer.render(e.scene,e.camera);overlays(e,labels,d);
     e.element.hidden=false;e.hud.hidden=false;label(true);frame=null;return true;
   }catch(error){failed=true;frame=null;lastError=String(error);console.warn('Quartermaster cinematic renderer failed; classic retained.',error);hide();return false}
 }
-window.QMGraphics={begin,face,lamp:(x,y,z,strength)=>{if(frame)frame.lamp={x,y,z,strength}},smoothRings,render,hide,get mode(){return mode},get active(){return !!engine&&!engine.element.hidden},get stats(){return {triangles:engine?.triangles||0,rainParticles:engine?.rainCount||0,damage:engine?.damage||0,failed,lastError}}};label(false);
+window.QMGraphics={begin,face,localLamp:(x,y,z,strength)=>{if(frame)(frame.localLights??=[]).push({x,y,z,strength})},lamp:(x,y,z,strength)=>{if(frame)frame.lamp={x,y,z,strength}},smoothRings,render,hide,get mode(){return mode},get active(){return !!engine&&!engine.element.hidden},get stats(){return {triangles:engine?.triangles||0,rainParticles:engine?.rainCount||0,damage:engine?.damage||0,failed,lastError}}};label(false);
