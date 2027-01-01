@@ -1,0 +1,8 @@
+{
+  "appId": "com.alfonsogordon.quartermaster",
+  "appName": "Quartermaster",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

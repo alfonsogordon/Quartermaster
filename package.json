@@ -1,0 +1,23 @@
+{
+  "name": "quartermaster",
+  "version": "1.0.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/check.mjs",
+    "android:prepare": "npm run build && node scripts/prepare-android.mjs",
+    "android:open": "cap open android",
+    "test:browser": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
+  }
+}
