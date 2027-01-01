@@ -684,6 +684,13 @@ function worldWaterGeography(){
  return waterGeographyMemo=segments;
 }
 // Clip shared infrastructure to the visible world window before projecting it.
+// Rail corridors connect permanent railway stations and use the same map geometry.
+function railwayEdges(){
+ const nodes=PLACES.map((p,i)=>({p,i})).filter(v=>v.p.kind==='rail').map(v=>v.i);
+ const joined=new Set(nodes.slice(0,1)),edges=[];
+ while(joined.size<nodes.length){let best=null;for(const a of joined)for(const b of nodes)if(!joined.has(b)){const d=Math.hypot(PLACES[a].wx-PLACES[b].wx,PLACES[a].wy-PLACES[b].wy);if(!best||d<best.d)best={a,b,d}}if(!best)break;edges.push([best.a,best.b]);joined.add(best.b)}
+ return edges;
+}
 function localInfrastructure(world,radius){
  const result=[],scale=world.scale,pad=radius/scale,ref=world.ref;
  const append=(a,b,kind)=>{if(Math.min(a[0],b[0])>ref[0]+pad||Math.max(a[0],b[0])<ref[0]-pad||Math.min(a[1],b[1])>ref[1]+pad||Math.max(a[1],b[1])<ref[1]-pad)return;
@@ -693,6 +700,7 @@ function localInfrastructure(world,radius){
  result.push({kind,a:{x:p.x+dx*lo,z:p.z+dz*lo},b:{x:p.x+dx*hi,z:p.z+dz*hi}});
  };
  for(const [i,j] of roadNetwork().edges){let a=curve(i,j,0,WORLD_W,WORLD_H);for(let n=1;n<=24;n++){const b=curve(i,j,n/24,WORLD_W,WORLD_H);append(a,b,'road');a=b}}
+ for(const [i,j] of railwayEdges()){let a=curve(i,j,0,WORLD_W,WORLD_H);for(let n=1;n<=24;n++){const b=curve(i,j,n/24,WORLD_W,WORLD_H);append(a,b,'rail');a=b}}
  for(const e of worldWaterGeography())if(e.kind==='canal')append(e.a,e.b,'canal');
  return result;
 }
@@ -827,6 +835,7 @@ function drawMapInk(w,h,d){
  const onscreen=(x,y,pad=40*d)=>x>=-pad&&x<=w+pad&&y>=-pad&&y<=h+pad,screen=i=>worldToScreen(...point(i,w,h),w,h);
  const drawRoad=(i,j,water=false)=>{const pts=Array.from({length:25},(_,n)=>worldToScreen(...curve(i,j,n/24,w,h),w,h));if(pts.every(p=>p[0]<-30*d)||pts.every(p=>p[0]>w+30*d)||pts.every(p=>p[1]<-30*d)||pts.every(p=>p[1]>h+30*d))return;c.beginPath();pts.forEach((p,n)=>n?c.lineTo(...p):c.moveTo(...p));c.lineWidth=(water?2.6:2.25)*d;c.strokeStyle=water?'#637c80b4':'#4e463bdd';c.stroke();c.lineWidth=1.10*d;c.strokeStyle=water?'#b8c1ad':'#d8cdb2';c.stroke()};
  for(const [i,j] of network.edges)drawRoad(i,j);
+ const unlocked=new Set(visiblePlaces().map(v=>v.i));for(const [i,j] of railwayEdges())if(unlocked.has(i)&&unlocked.has(j)){const pts=Array.from({length:25},(_,n)=>worldToScreen(...curve(i,j,n/24,w,h),w,h));c.beginPath();pts.forEach((p,n)=>n?c.lineTo(...p):c.moveTo(...p));c.strokeStyle='#49483f';c.lineWidth=2*d;c.setLineDash([3*d,2*d]);c.stroke();c.setLineDash([])}
  const canals=visiblePlaces().filter(({p})=>p.kind==='canal').map(({i})=>i).sort((a,b)=>PLACES[a].wy-PLACES[b].wy||PLACES[a].wx-PLACES[b].wx);for(let i=1;i<canals.length;i++)drawRoad(canals[i-1],canals[i],true);
  // Distinct sea and air corridors expand with the visible campaign.
  for(const [kind,ink,dash] of [['port','#416d88',[7,4]],['air','#8c7250',[2,5]],['airship','#78658b',[9,5]]]){
@@ -1020,6 +1029,7 @@ for(const {a,b,kind} of infrastructure){
  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
  const strip=(offset,width,y,color)=>{const p=offset-width/2,q=offset+width/2;add([[a.x+nx*p,y,a.z+nz*p],[a.x+nx*q,y,a.z+nz*q],[b.x+nx*q,y,b.z+nz*q],[b.x+nx*p,y,b.z+nz*p]],color)};
  if(kind==='canal'){strip(0,8.8,.003,'#729b9c');strip(-5.8,2,.006,'#a99b80');strip(5.8,2,.006,'#a99b80')}
+ else if(kind==='rail'){strip(0,3.6,.013,'#77796f');for(const side of [-1,1])strip(side*.72,.09,.045,'#53564e');for(let u=0;u<len;u+=.65){const x=a.x+dx*u/len,z=a.z+dz*u/len;add([[x-nx*1.25,.025,z-nz*1.25],[x+nx*1.25,.025,z+nz*1.25],[x+nx*1.25+dx*.20/len,.025,z+nz*1.25+dz*.20/len],[x-nx*1.25+dx*.20/len,.025,z-nz*1.25+dz*.20/len]],'#685c49')}}
  else{strip(0,7.3,.005,'#796f5d');strip(0,5.3,.009,roadCols[0])}
 }
 // Persistent vegetation candidates are shared by every land and air viewpoint.
