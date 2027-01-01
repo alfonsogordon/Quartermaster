@@ -17,6 +17,13 @@ try {
   await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
   assert.equal(await page.evaluate(()=>window.QMGraphics.stats.failed),false);
+  const roster=await page.evaluate(()=>{
+    const assets=[{crew:'Arthur',gender:'male'}];
+    for(let i=1;i<25;i++){const crew=nextStaffName(assets,true);assets.push({crew,gender:staffGender(crew)})}
+    return {names:new Set(assets.map(a=>a.crew)).size,tones:new Set(assets.map(a=>staffAppearance(a.crew).tone)).size,female:assets.filter(a=>a.gender==='female').length,pool:NAMES.length,stable:assets.every(a=>JSON.stringify(staffAppearance(a.crew))===JSON.stringify(staffAppearance(a.crew)))};
+  });
+  assert.equal(roster.names,25);assert.equal(roster.tones,6);assert(roster.female>=10&&roster.female<=15);assert(roster.pool>=130);assert(roster.stable);
+  console.log('Passed: diverse 25-person roster, six skin tones, balanced gender variety, unique stable names.');
   await page.locator('button').filter({hasText:'Send'}).first().click();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
   assert.equal(await page.evaluate(()=>window.QMGraphics.mode),'balanced');
