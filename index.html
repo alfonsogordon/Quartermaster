@@ -838,6 +838,16 @@ function drawMapPaper(w,h,d){
 function drawMapInk(w,h,d){
  const c=inkCtx,network=roadNetwork(),tier=revealedTier(),phase=campaignState(),key=[w,h,d,network.key,mapView.scale,mapView.cx,mapView.cy,phase.step,mapView.focus,s.selected,selected().at,s.assets.map(a=>a.jobs[0]?.to??'').join(',')].join('|');if(mapInkKey===key)return;mapInkKey=key;mapInk.width=w;mapInk.height=h;c.clearRect(0,0,w,h);
  const onscreen=(x,y,pad=40*d)=>x>=-pad&&x<=w+pad&&y>=-pad&&y<=h+pad,screen=i=>worldToScreen(...point(i,w,h),w,h);
+ // Sample the same geographic surface used by the 3D world on the cached map ink layer.
+ if(tier>=8){
+ const step=Math.max(6*d,Math.ceil(Math.max(w,h)/110)),[ox,oy]=mapOffset(w,h),ratio=Math.min(WORLD_W,WORLD_H)/Math.min(w,h);
+ c.fillStyle='#789ba87a';
+ for(let y=0;y<h;y+=step){let start=-1;for(let x=0;x<=w+step;x+=step){
+ const gx=WORLD_W*.5+((x+step*.5-ox)/mapView.scale-w*.5)*ratio,gy=WORLD_H*.5+((y+step*.5-oy)/mapView.scale-h*.5)*ratio;
+ const sea=x<w&&geographicWater(gx,gy)==='sea';
+ if(sea&&start<0)start=x;if(!sea&&start>=0){c.fillRect(start,y,x-start,step);start=-1}
+ }}
+ }
  const drawRoad=(i,j,water=false)=>{const pts=Array.from({length:25},(_,n)=>worldToScreen(...curve(i,j,n/24,w,h),w,h));if(pts.every(p=>p[0]<-30*d)||pts.every(p=>p[0]>w+30*d)||pts.every(p=>p[1]<-30*d)||pts.every(p=>p[1]>h+30*d))return;c.beginPath();pts.forEach((p,n)=>n?c.lineTo(...p):c.moveTo(...p));c.lineWidth=(water?2.6:2.25)*d;c.strokeStyle=water?'#637c80b4':'#4e463bdd';c.stroke();c.lineWidth=1.10*d;c.strokeStyle=water?'#b8c1ad':'#d8cdb2';c.stroke()};
  for(const [i,j] of network.edges)drawRoad(i,j);
  const unlocked=new Set(visiblePlaces().map(v=>v.i));for(const [i,j] of railwayEdges())if(unlocked.has(i)&&unlocked.has(j)){const pts=Array.from({length:25},(_,n)=>worldToScreen(...curve(i,j,n/24,w,h),w,h));c.beginPath();pts.forEach((p,n)=>n?c.lineTo(...p):c.moveTo(...p));c.strokeStyle='#49483f';c.lineWidth=2*d;c.setLineDash([3*d,2*d]);c.stroke();c.setLineDash([])}
