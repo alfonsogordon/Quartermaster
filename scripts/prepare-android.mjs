@@ -18,6 +18,7 @@ await writeFile(dir+'/res/drawable/qm_icon.xml', `<?xml version="1.0" encoding="
 const manifest=dir+'/AndroidManifest.xml';
 let xml=await readFile(manifest,'utf8');
 xml=xml.replace('@mipmap/ic_launcher_round','@drawable/qm_icon').replace('@mipmap/ic_launcher','@drawable/qm_icon');
+xml=xml.replace(/<activity\b[^>]*>/g, tag=> /android:name="(?:\.MainActivity|[^" ]+\.MainActivity)"/.test(tag) ? tag.replace(/\sandroid:screenOrientation="[^"]*"/g,'').replace(/\sandroid:resizeableActivity="[^"]*"/g,'').replace(/>$/, ' android:screenOrientation="portrait" android:resizeableActivity="true">') : tag);
 await writeFile(manifest,xml);
 const styles=dir+'/res/values/styles.xml';
 let style=await readFile(styles,'utf8');
