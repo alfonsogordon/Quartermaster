@@ -267,10 +267,10 @@ function init(){
   const sun=new T.DirectionalLight(0xffd7a0,2.65);sun.castShadow=true;scene.add(sun,sun.target);
   Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:95});
   sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00025;sun.shadow.normalBias=.065;sun.shadow.radius=3;
-  const batches=Object.fromEntries(layers.map(k=>[k,new Batch(k,scene)]));
+  const lantern=new T.PointLight(0xffc17b,0,18,1.6);scene.add(lantern);const batches=Object.fromEntries(layers.map(k=>[k,new Batch(k,scene)]));
   const sky=makeSky(scene),scenery=makeScenery(scene),rain=makeRain(scene),environment=makeEnvironment(renderer,scene);
   element.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;lastError='WebGL context lost';hide()});
-  return {renderer,element,hud,hctx:hud.getContext('2d'),scene,camera,ambient,sun,batches,sky,scenery,rain,environment,sizeKey:'',triangles:0};
+  return {renderer,element,hud,hctx:hud.getContext('2d'),scene,camera,ambient,sun,lantern,batches,sky,scenery,rain,environment,sizeKey:'',triangles:0};
 }
 function begin(data){
   if(mode==='classic'||failed){hide();return false}
@@ -323,15 +323,15 @@ function render(labels=[]){
     const sunAngle=(weather.hour-6)*Math.PI/12,day=clamp((weather.light-.25)/.75,0,1),cloud=weather.cloud,night=1-clamp(Math.min((weather.hour-4.5)/2,(20.5-weather.hour)/2),0,1);
     const fogColor=new T.Color().setRGB(.43*day+.13,.44*day+.14,.43*day+.16,T.SRGBColorSpace);
     fogColor.lerp(new T.Color(0x111b30),night);e.scene.fog.color.copy(fogColor);e.scene.fog.density=(front?.024:.0165)/Math.sqrt(frame.range||1)+weather.mist*.033+weather.rain*.013;
-    e.ambient.color.set(day>.35?0xbec5c9:0x657c9b);e.ambient.intensity=.72+day*(1.10+cloud*.45);
-    e.sun.color.set(day>.4?0xffdfb7:0x9baad3);e.sun.intensity=day*(3.0-cloud*1.65)+.12;
+    e.ambient.color.set(day>.35?0xbec5c9:0x657c9b);e.ambient.intensity=.95+day*(1.10+cloud*.45);
+    e.sun.color.set(day>.4?0xffdfb7:0x9baad3);e.sun.intensity=day*(3.0-cloud*1.65)+.28;
     const dir=new T.Vector3(-.38,Math.max(.13,Math.sin(sunAngle)*.43),.84).normalize();
     e.sun.target.position.set(-focus[0],0,focus[2]);e.sun.position.copy(e.sun.target.position).addScaledVector(dir,32);
-    e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
+    const lamp=frame.lamp;e.lantern.intensity=lamp?lamp.strength*28:0;if(lamp)e.lantern.position.set(-lamp.x,lamp.y,lamp.z);e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
     uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=(.10+weather.wetness*.70)*(1-night*.85);uniforms.uTime.value=t;uniforms.uWater.value=water&&!frame.barge?1:0;
     updateScenery(e,frame);updateRain(e,frame);e.damage=frame.damage||0;e.triangles=0;for(const b of Object.values(e.batches)){b.upload();e.triangles+=b.count/3}
     e.renderer.render(e.scene,e.camera);overlays(e,labels,d);
     e.element.hidden=false;e.hud.hidden=false;label(true);frame=null;return true;
   }catch(error){failed=true;frame=null;lastError=String(error);console.warn('Quartermaster cinematic renderer failed; classic retained.',error);hide();return false}
 }
-window.QMGraphics={begin,face,smoothRings,render,hide,get mode(){return mode},get active(){return !!engine&&!engine.element.hidden},get stats(){return {triangles:engine?.triangles||0,rainParticles:engine?.rainCount||0,damage:engine?.damage||0,failed,lastError}}};label(false);
+window.QMGraphics={begin,face,lamp:(x,y,z,strength)=>{if(frame)frame.lamp={x,y,z,strength}},smoothRings,render,hide,get mode(){return mode},get active(){return !!engine&&!engine.element.hidden},get stats(){return {triangles:engine?.triangles||0,rainParticles:engine?.rainCount||0,damage:engine?.damage||0,failed,lastError}}};label(false);
