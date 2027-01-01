@@ -1065,7 +1065,7 @@ const sharedTrees=[];
   const p=world.local(WORLD_W*.5+(ix*24+cell.ox)*terrainUnit,WORLD_H*.5+(iy*24+cell.oy)*terrainUnit);
   if(Math.hypot(p.x,p.z)>90*range||geographicWater(...world.global(p.x,p.z))!=='land')continue;
   if(nearbyEdges.some(([a,b])=>{const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(p.x-a.x-u*dx,p.z-a.z-u*dz)<8}))continue;
-  if(!air&&Math.abs(p.x-road(p.z))<9)continue;
+  if(infrastructure.some(({a,b})=>{const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(p.x-a.x-u*dx,p.z-a.z-u*dz)<8}))continue;
   sharedTrees.push({p,cell});
  }
 }
@@ -1292,60 +1292,8 @@ if(ww1)for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRad
  for(let i=0;i<10;i++){const k=(i+1)%10;add([outer[i],outer[k],lip[k],lip[i]],'#655744');add([lip[i],lip[k],inner[k],inner[i]],'#4b4034')}add(inner,wet>.15?'#697976':'#443a2d');
  if(severity>.5&&cell.seed%5===0){for(let k=0;k<6;k++){const t=world.local(g[0]+(5+Math.sin(k*1.4)*.6)*terrainUnit,g[1]+k*1.5*terrainUnit);box(t.x,.12,t.z,1.8,.24,1.8,['#70614b','#463d2e','#584e3e']);box(t.x,.26,t.z,1.1,.025,1.5,['#40372c','#40372c','#40372c'])}if(cell.seed%10===0){const t=world.local(g[0]+9*terrainUnit,g[1]+4*terrainUnit);ruin(t.x,t.z);brokenTree(p.x,p.z,2.7,cell.seed)}}
 }
-// Stable scenery clusters. Keep structures clear of the travel corridor.
-for(let n=slot0-Math.ceil(18*range);n<=slot0+Math.ceil(18*range);n++){
- const z=n*segment-travel,r=rand((n+100000)*9719+sceneA*19+sceneB*83);
- if(barge){for(const side of [-1,1]){let x=road(z)+side*(4.7+r()*.25);grass(x,z,n*31+side);if(n%3===0)bush(x+side*3,z,.55+r()*.35,r()*6);if(n%7===0)tree3(x+side*5,z,3+r()*2,n*17+side);if(n%5===0)box(x,.36,z,.17,.72,.17,['#8c7960','#65543f','#a28e70']);}
- if(n%19===0){let x=road(z)+9;box(x,.65,z,3,1.3,4,['#a99b83','#786e5b','#8c806c']);box(x,1.4,z,3.4,.22,4.4,['#827969','#625b4e','#978a76']);}}
- else if(water){if(n%13===0){let side=n%2?1:-1,x=side*(32+r()*6);box(x,.25,z,9,.5,8,['#9c9a80','#747960','#878b70']);tree3(x,z,3.5,n*19);}}
- else if(air){if(n%5===0){for(const side of [-1,1]){let x=side*(9+r()*15);tree3(x,z,3+r()*2,n*23+side);if(n%10===0)box(x+side*4,.8,z,3,1.6,3,['#c0ae91','#8c7964','#a8997e']);}}}
- else if(rail){if(n%6===0){let x=road(z)+3.2;post(x,z);box(x,.42,z,.38,.84,.38,['#9a927b','#676456','#817b68']);}}
- else if(n%4===0){for(const side of [-1,1]){let x=road(z)+side*5;box(x,.45,z,.12,.9,.12,['#a08c6c','#71634e','#88765c']);box(x,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}
-}
-// Period infrastructure, placed in stable route slots.
-for(let n=slot0-Math.ceil(22*range);n<=slot0+Math.ceil(22*range);n++){
- const z=n*segment-travel,x=road(z),stone=['#a69b86','#746e60','#908675'],wood=['#897356','#5f503d','#77634a'],iron=['#777d76','#4c5551','#626a63'];
- if(barge&&n%37===0){
-  // Raised bridge deck leaves the navigation channel unobstructed.
-  for(const side of [-1,1]){box(x+side*4.65,1.6,z,1.1,3.2,2.8,stone);box(x+side*6.4,.55,z,2.4,1.1,2.8,stone);}
-  box(x,3.3,z,10.5,.42,2.7,stone);
-  for(const side of [-1,1]){box(x,3.85,z+side*1.25,10.5,.68,.23,stone);}
- }
- if(barge&&n%43===12){
-  // Lock chamber and animated gate leaves open as the vessel approaches.
-  for(const side of [-1,1]){box(x+side*3.7,.48,z, .65,.96,11,stone);box(x+side*4.4,.12,z,1.1,.24,11,wood);}
-  for(const end of [-1,1])for(const side of [-1,1]){
-   const zz=z+end*4.5,open=clamp(1-Math.abs(zz-actorZ)/18,0,1),angle=side*end*open*Math.PI/2;
-   const hinge=x+side*3.35,dx=-side*1.65*Math.cos(angle),dz=side*1.65*Math.sin(angle);
-   box(hinge+dx,.55,zz+dz,3.3,1.1,.18,wood,angle);
-  }
- }
- if(rail&&n%41===8){
-  const side=1;box(x+side*3.5,.23,z,2.4,.46,13,stone);
-  box(x+side*5.4,1.35,z,3.2,2.7,6,stone);
-  box(x+side*5.4,2.85,z,3.8,.3,6.6,wood);
-  for(let k=-2;k<=2;k++){box(x+side*2.8,1.3,z+k*2,.12,2.1,.12,iron);}
-  box(x+side*3.3,2.4,z,1.8,.16,10,wood);
- }
- if(water&&!barge&&n%31===5){
-  const side=n%2?1:-1,xx=side*33;
-  box(xx,.28,z,12,.56,14,stone);box(xx-side*7,.3,z,8,.6,2.4,wood);
-  for(let k=-2;k<=2;k++)box(xx-side*10,.5,z+k*.5,.18,1,.18,wood);
-  box(xx+side*2,1.2,z,4,2.4,5,stone);box(xx+side*2,2.55,z,4.5,.3,5.5,wood);
- }
- if(air&&n%31===0){for(const side of [-1,1]){let xx=side*15;box(xx,.9,z,3,1.8,4,stone);box(xx,1.95,z,3.5,.3,4.5,wood);}}
-}
-if(railSight){const z=ambientTrainZ(motionTime,sceneA,sceneB);if(z!==null)freight(z)}
+// Infrastructure and settlements above replace the old journey-relative scenery.
 const dest=PLACES[j.to],locZ=destinationZ;
-
-
-if(!water&&!air&&(j.from+j.to)%3===0){let phase=(motionTime+j.from*7+j.to*4)%72;if(phase<15)aircraft(19-phase*2.5,8.3,26+Math.sin(phase*.22)*4,-Math.PI/2,1.6)}
-if(ww1&&!air&&!water){
- const phase=(motionTime+j.from*3+j.to*7)%105;
- if(phase<38&&((j.from+j.to)%2===0||front))dirigible(-24+phase*1.2,13.8,38,.65,2.1,false);
- if(front||dest.kind==='air'||dest.kind==='airship')dirigible(road(37)-14,9,37,.2,1.25,true);
- if(!rail&&Math.abs(destinationZ)<30&&dest.kind==='canal')canalBarge(road(destinationZ)-12,destinationZ-5,.35,1);
-}
 // Player model. Articulated legs and arms swing in 3D; the camera may orbit the model.
 function bevelBody(x,y,z,w,h,l,c,angle,rx){const X=w/2,Z=l/2,b=Math.min(w,l)*.19,ring=[[-X+b,-Z],[X-b,-Z],[X,-Z+b],[X,Z-b],[X-b,Z],[-X+b,Z],[-X,Z-b],[-X,-Z+b]],levels=[-h/2,h/2].map(yy=>ring.map(([xx,zz])=>{let q=rotate([xx,yy,zz],angle,rx);return[x+q[0],y+q[1],z+q[2]]}));for(let i=0;i<8;i++){let j=(i+1)%8;add([levels[0][i],levels[0][j],levels[1][j],levels[1][i]],i===0||i===6?c[1]:i===2||i===4?c[2]:c[(i+1)%3])}add(levels[1],c[0]);add(levels[0],c[1])}
 function drawStaffModel(person,px,pz,angle,moving,altitude=0,restingVehicle=false){
