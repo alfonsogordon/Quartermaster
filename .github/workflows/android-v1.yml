@@ -101,7 +101,7 @@ jobs:
           unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
           unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - dist/graphics-v1.bundle.js
           cp "$APK" dist/TheSupplyCorps-alpha.apk
-          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Expanded world, canal land materials and distant front-line atmosphere.",commit:process.env.GITHUB_SHA}))'
+          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Animated canal water, corrected barge heading and moonlit night sky.",commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
         if: env.QM_MODE != 'local-sign'
         with:
@@ -128,7 +128,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
           APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
-          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Expanded world, canal land materials and distant front-line atmosphere.",commit:process.env.GITHUB_SHA}))'
+          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Animated canal water, corrected barge heading and moonlit night sky.",commit:process.env.GITHUB_SHA}))'
       - name: Compose Pages without changing main
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
         run: |
