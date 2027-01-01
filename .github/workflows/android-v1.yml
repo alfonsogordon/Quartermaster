@@ -93,6 +93,8 @@ jobs:
           grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
           EXPECTED_CODE="$(node -p 'require("./package.json").version.split(".").at(-1)')"
           grep -q "versionCode='$EXPECTED_CODE'" apk-package.txt
+          unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
+          unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - dist/graphics-v1.bundle.js
           cp "$APK" dist/TheSupplyCorps-alpha.apk
           node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4

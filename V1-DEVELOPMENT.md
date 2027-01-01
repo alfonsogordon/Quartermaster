@@ -10,18 +10,18 @@ npm run android:prepare
 cd android && ./gradlew assembleDebug
 
 ## Persistent Android signing
-Application ID: com.alfonsogordon.quartermaster.alpha4; versionCode 7. The Alpha 5 CI debug key was temporary, so a first reinstall (after backing up previous careers if necessary) is required if the certificates differ. Alpha 6 uses a new dedicated alpha signing key. If secrets are absent, the first attempt at version 6 creates a dedicated key, encrypts its recovery archive with the public recovery certificate, and uploads only ciphertext. The owner must restore the key to GitHub Actions secrets before building again. A rerun without a key refuses to issue a new update. Subsequent versions must use the same key and increment versionCode.
+Application ID: com.alfonsogordon.quartermaster.alpha4; versionCode 7. Alpha 6 introduced the dedicated persistent alpha signing certificate. Alpha 7 is signed with the exact same certificate; updates must increment versionCode and retain that signing identity.
 
-Required repository Actions secrets:
+For fully automated CI signing, configure repository Actions secrets:
 - QM_ALPHA_KEYSTORE_BASE64
 - QM_ALPHA_KEYSTORE_PASSWORD
 - QM_ALPHA_KEY_ALIAS
 - QM_ALPHA_KEY_PASSWORD
 
-Do not commit private keys/passwords. Keep the recovered key and setup instructions in a private backup.
+If these are absent, CI builds an offline signing input archive (a debug-signed APK and Android SDK apksigner.jar). That APK is **not** published or for installation. Sign privately with the recovered Alpha 6 keystore. Stage the resulting public signed APK in releases/current.apk and its version in releases/version.txt on the development branch. CI verifies the certificate, package ID, versionCode and exact web assets against the build before publishing. The private key and passwords remain offline. Keep the private recovery ZIP safe. Replace the staged APK for each future version.
 
 ## Pages
-The development workflow attempts deployment of a combined Pages artifact: the main branch root is copied unchanged, and the current alpha is placed in /alpha/ with its verified APK and version.json. The main branch is never modified. Existing GitHub Pages settings must allow GitHub Actions and the development branch in the github-pages environment. If deployment fails on those settings, change Settings → Pages → Source: GitHub Actions and allow the branch, then manually run the workflow after setting the signing secrets. Main updates require Pages rebuild under this arrangement.
+The development workflow deploys a combined Pages artifact: the main branch root is copied unchanged, and the current alpha is placed in /alpha/ with its verified APK and version.json. The main branch is never modified. When offline signing is pending, the web build can update while retaining the previously verified signed APK. The manifest separately reports webVersion and Android version. Existing GitHub Pages settings must allow GitHub Actions and the development branch in the github-pages environment. If deployment fails on those settings, change Settings → Pages → Source: GitHub Actions and allow the branch, then manually run the workflow after setting the signing secrets. Main updates require Pages rebuild under this arrangement.
 Intended URL: https://alfonsogordon.github.io/Quartermaster/alpha/
 
 The classic renderer fallback, lightweight launcher widget animation and dynamic weather logic are retained from Alpha 5. No formal trademark clearance has been performed.
