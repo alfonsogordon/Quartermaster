@@ -110,8 +110,8 @@ html[data-theme="dark"] .quick-job.idle .quick-track{background:#3b5039}
 </main><div class="toast" id="toast" role="status"></div><div class="modal" id="modal"><article role="dialog" aria-modal="true"><div class="icon" id="modalIcon">✉</div><div class="caption" id="modalStep"></div><h2 id="modalTitle"></h2><p id="modalBody"></p><button class="primary" id="modalYes"></button><button class="secondary" id="modalNo"></button></article></div>
 <script>
 'use strict';
-const $=id=>document.getElementById(id),LEGACY_KEY='quartermaster-career-v03',KEY='quartermaster-career-v04',GUIDE='quartermaster-dispatch-guide-v1',now=()=>Date.now(),clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
-const THEME_KEY='quartermaster-appearance-v1',themeMedia=window.matchMedia?.('(prefers-color-scheme: dark)');
+const $=id=>document.getElementById(id),KEY='quartermaster-career-v05',GUIDE='quartermaster-dispatch-guide-v2',now=()=>Date.now(),clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
+const THEME_KEY='quartermaster-appearance-v2',themeMedia=window.matchMedia?.('(prefers-color-scheme: dark)');
 let themeChoice='dark';try{let stored=localStorage.getItem(THEME_KEY);if(['system','dark','light'].includes(stored))themeChoice=stored}catch{}
 function applyTheme(){const resolved=themeChoice==='system'?(themeMedia?.matches?'dark':'light'):themeChoice;document.documentElement?.setAttribute('data-theme',resolved);document.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===themeChoice)));$('themeDescription').textContent=themeChoice==='system'?'Follows your device setting · '+resolved:themeChoice==='dark'?'Dark appearance selected.':'Light appearance selected.';document.querySelector('meta[name="theme-color"]')?.setAttribute?.('content',resolved==='dark'?'#151b17':'#252e27')}
 function chooseTheme(choice){if(!['system','dark','light'].includes(choice))return;themeChoice=choice;try{localStorage.setItem(THEME_KEY,choice)}catch{}applyTheme()}
@@ -159,7 +159,9 @@ function validSave(v){return v?.version===3&&Array.isArray(v.assets)&&v.assets.l
 function stateSignature(v){const {last,revision,...rest}=v;return JSON.stringify(rest)}
 function nextStaffName(assets){const used=new Set(assets.filter(a=>a.crew).map(a=>a.crew));for(const name of NAMES)if(!used.has(name))return name;for(let n=2;;n++)for(const name of NAMES)if(!used.has(name+' '+n))return name+' '+n}
 function normalizeSave(v){for(const a of v.assets)if(a.crew==='You')a.crew=nextStaffName(v.assets);if(!Number.isFinite(v.worldStarted))v.worldStarted=Number.isFinite(v.last)?v.last:now();if(!v.locationRules){v.assets.forEach(a=>{if(a.jobs.length>1)a.jobs=a.jobs.slice(0,1)});v.locationRules=1}if(!v.assets.some(a=>a.id===v.selected))v.selected=v.assets[0].id;return v}
-function load(){try{let current=JSON.parse(localStorage.getItem(KEY)||'null'),legacy=JSON.parse(localStorage.getItem(LEGACY_KEY)||'null');if(validSave(current)){s=normalizeSave(current);saveRevision=s.revision||0;savedSnapshot=stateSignature(s)}else if(validSave(legacy)){s=normalizeSave(legacy);savedSnapshot='';saveRevision=0;}}catch{}}
+// New campaign epoch: earlier careers are isolated rather than imported.
+// This one-time reset leaves future progress persistent and old preview tabs harmless.
+function load(){try{let current=JSON.parse(localStorage.getItem(KEY)||'null');if(validSave(current)){s=normalizeSave(current);saveRevision=s.revision||0;savedSnapshot=stateSignature(s)}}catch{}}
 function adoptSaved(v){s=normalizeSave(v);saveRevision=s.revision||0;savedSnapshot=stateSignature(s);follow=!!selected().jobs.length;mode='jobs'}
 function save(){s.last=now();let sig=stateSignature(s);if(sig===savedSnapshot)return;try{let disk=JSON.parse(localStorage.getItem(KEY)||'null');if(validSave(disk)&&(disk.revision||0)>saveRevision){adoptSaved(disk);return}s.revision=++saveRevision;localStorage.setItem(KEY,JSON.stringify(s));savedSnapshot=sig}catch{}}
 window.addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{let v=JSON.parse(e.newValue);if(validSave(v)&&(v.revision||0)>saveRevision){adoptSaved(v);render()}}catch{}});
