@@ -1,11 +1,12 @@
-# Quartermaster V1 — Cinematic renderer alpha 3
+# Quartermaster V1 — Cinematic renderer alpha 4
 
 Development build; main is unchanged. All current 3D views use the new GPU renderer,
 including idle staff, location inspections and the existing road, rail, water and
 air transport meshes. The strategic map remains the original illustrated map.
 
-## Alpha 3 changes
-- Original articulated, faceted character and transport meshes restored; new GPU lighting and shadows retained.
+## Alpha 4 changes
+- Original web version cuboid character style: square heads, flat caps, rectangular torso, arms, and legs. Walking limbs swing from fixed joints; idle and rider poses preserve articulation.
+- Alpha 3 terrain, weather, lighting and graphics engine unchanged.
 - Grittier earth, damp mud, worn fabric and materials, muted colours and grey skies.
 - Expanded era-inspired staff names, six skin-tone palettes, stable appearance by name and varied recruitment.
 - Procedural terrain material, subtle surface relief, wet road roughness, real-time shadows,
@@ -27,7 +28,7 @@ npm run test:browser
 The dev branch pushes trigger the GitHub Actions Android workflow.
 Download the Quartermaster-V1-Android-alpha artifact and unzip app-debug.apk.
 
-**Alpha 3 uses the debug package suffix .alpha3**, so it can install next to Alpha 1 and Alpha 2
+**Alpha 4 uses the debug package suffix .alpha4**, so it can install next to earlier alpha builds
 without overwriting the existing app or career. It has separate saves. Do not uninstall
 Alpha 1 if you wish to preserve its career. Release signing and transferable save backups
 remain release milestones.

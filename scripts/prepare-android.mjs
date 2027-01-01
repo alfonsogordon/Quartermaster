@@ -45,13 +45,13 @@ public class MainActivity extends BridgeActivity {
 `);
 const gradle='android/app/build.gradle';
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 3');
+let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 4');
  // A separate alpha test APK can coexist with the original debug-signed APK; no career is overwritten.
- if(/applicationIdSuffix "\.alpha\d+"/.test(buildGradle))buildGradle=buildGradle.replace(/applicationIdSuffix "\.alpha\d+"/,'applicationIdSuffix ".alpha3"');
- else buildGradle=buildGradle.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".alpha3" }');
+ if(/applicationIdSuffix "\.alpha\d+"/.test(buildGradle))buildGradle=buildGradle.replace(/applicationIdSuffix "\.alpha\d+"/,'applicationIdSuffix ".alpha4"');
+ else buildGradle=buildGradle.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".alpha4" }');
  await writeFile(gradle,buildGradle);
  const strings=dir+'/res/values/strings.xml';
  let stringXml=await readFile(strings,'utf8');
- stringXml=stringXml.replace(/(<string name="app_name">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 3$2').replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 3$2');
+ stringXml=stringXml.replace(/(<string name="app_name">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 4$2').replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 4$2');
  await writeFile(strings,stringXml);
 console.log('Quartermaster Android wrapper prepared, assets packaged offline.');
