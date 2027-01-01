@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 const http=createServer(async(req,res)=>{
-  const file=req.url==='/graphics-v1.bundle.js'?'graphics-v1.bundle.js':'index.html';
+  const file=req.url.split('?')[0]==='/graphics-v1.bundle.js'?'graphics-v1.bundle.js':'index.html';
   res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/html');
   res.end(await readFile('dist/'+file));
 });
@@ -42,6 +42,14 @@ try {
   assert(orbit.counts.every(n=>n===orbit.counts[0]),JSON.stringify(orbit));
   console.log('Passed: full camera orbit, stable scenery slots, consistent GPU topology.',orbit.counts);
 
+  const motion=await page.evaluate(()=>{
+    const {w,h,d}=mapSize(),a=selected(),dateNow=Date.now,base=dateNow(),samples=[];
+    try{for(let i=0;i<16;i++){Date.now=()=>base+i*90;drawFollow(w,h,d,a);samples.push(window.QMGraphics.stats.triangles)}}
+    finally{Date.now=dateNow;}
+    return {samples,failed:window.QMGraphics.stats.failed};
+  });
+  assert(!motion.failed&&motion.samples.every(n=>n>0));
+  console.log('Passed: 16 advancing travel frames with graphics active.',motion.samples);
   const weatherCheck=await page.evaluate(()=>{const original=s.worldStarted,originalAt=selected().at,rainSlot=Array.from({length:100},(_,i)=>i).find(i=>weatherAt(i)==='Rain');s.worldStarted=now()-rainSlot*WEATHER_PERIOD-WEATHER_TRANSITION-1000;const outpost=visiblePlaces().find(x=>x.p.kind==='outpost');const damage=outpost?frontDamage(point(outpost.i,WORLD_W,WORLD_H)):0;return {rain:worldConditions().rain,damage,original};});
   assert.equal(weatherCheck.rain,1);
   await page.waitForFunction(()=>window.QMGraphics.stats.rainParticles>0);

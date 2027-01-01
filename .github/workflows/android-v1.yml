@@ -39,8 +39,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - run: node scripts/prepare-android.mjs
-      - name: Restore signing key or bootstrap Alpha 6 once
+      - name: Select Android signing path
         env:
           KEY: ${{ secrets.QM_ALPHA_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.QM_ALPHA_KEYSTORE_PASSWORD }}
@@ -53,46 +52,41 @@ jobs:
             {
               echo "QM_SIGNING_FILE=$RUNNER_TEMP/qm-alpha.keystore"
               echo "QM_SIGNING_PASSWORD=$PASSWORD"
-              echo "QM_SIGNING_ALIAS=${ALIAS:-androiddebugkey}"
+              echo "QM_SIGNING_ALIAS=${ALIAS:-supplycorpsalpha}"
               echo "QM_SIGNING_KEY_PASSWORD=${KEY_PASSWORD:-$PASSWORD}"
-              echo "QM_PERSISTENT=true"
+              echo "QM_MODE=ci-sign"
             } >> "$GITHUB_ENV"
-          elif [[ "$(node -p "require('./package.json').version")" == "1.0.0-alpha.6" && "$GITHUB_RUN_ATTEMPT" == "1" ]]; then
-            umask 077
-            mkdir -p "$RUNNER_TEMP/signing-recovery"
-            export BOOTSTRAP_PASSWORD="$(openssl rand -hex 32)"
-            echo "::add-mask::$BOOTSTRAP_PASSWORD"
-            keytool -genkeypair -keystore "$RUNNER_TEMP/qm-alpha.keystore" -storetype PKCS12 -alias supplycorpsalpha -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=The Supply Corps Alpha, O=The Supply Corps" -storepass:env BOOTSTRAP_PASSWORD -keypass:env BOOTSTRAP_PASSWORD
-            cp "$RUNNER_TEMP/qm-alpha.keystore" "$RUNNER_TEMP/signing-recovery/alpha.p12"
-            printf '%s' "$BOOTSTRAP_PASSWORD" > "$RUNNER_TEMP/signing-recovery/password.txt"
-            tar -C "$RUNNER_TEMP/signing-recovery" -czf "$RUNNER_TEMP/signing-recovery.tar.gz" alpha.p12 password.txt
-            openssl cms -encrypt -binary -aes256 -in "$RUNNER_TEMP/signing-recovery.tar.gz" -outform DER -out "$RUNNER_TEMP/signing-recovery.cms" scripts/alpha6-recovery-public.pem
-            rm -rf "$RUNNER_TEMP/signing-recovery" "$RUNNER_TEMP/signing-recovery.tar.gz"
-            {
-              echo "QM_SIGNING_FILE=$RUNNER_TEMP/qm-alpha.keystore"
-              echo "QM_SIGNING_PASSWORD=$BOOTSTRAP_PASSWORD"
-              echo "QM_SIGNING_ALIAS=supplycorpsalpha"
-              echo "QM_SIGNING_KEY_PASSWORD=$BOOTSTRAP_PASSWORD"
-              echo "QM_PERSISTENT=true"
-              echo "QM_BOOTSTRAP=true"
-            } >> "$GITHUB_ENV"
-            echo "::warning::Alpha 6 signing recovery encrypted. Install the recovered key into GitHub secrets before another build."
+          elif [[ -f releases/current.apk && -f releases/version.txt && "$(cat releases/version.txt)" == "$(node -p "require('./package.json').version")" ]]; then
+            echo "QM_MODE=signed-staged" >> "$GITHUB_ENV"
           else
-            echo "::error::No persistent alpha signing key configured. Refusing to issue an incompatible update."
-            exit 1
+            echo "QM_MODE=local-sign" >> "$GITHUB_ENV"
+            echo "::notice::Preparing a private-key-free Android build for offline release signing. It will not be published as an APK."
           fi
-      - uses: actions/upload-artifact@v4
-        if: env.QM_BOOTSTRAP == 'true'
-        with:
-          name: Alpha6-encrypted-signing-recovery
-          path: ${{ runner.temp }}/signing-recovery.cms
-          if-no-files-found: error
-      - name: Assemble installable APK
+      - run: node scripts/prepare-android.mjs
+        if: env.QM_MODE != 'signed-staged'
+      - name: Assemble Android package
+        if: env.QM_MODE != 'signed-staged'
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
-      - name: Verify APK signature and package
+      - name: Prepare offline signing input
+        if: env.QM_MODE == 'local-sign'
+        run: |
+          mkdir -p signing-input
+          cp android/app/build/outputs/apk/debug/app-debug.apk signing-input/input.apk
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" signing-input/apksigner.jar
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging signing-input/input.apk | head -1 > signing-input/package.txt
+          sha256sum signing-input/input.apk signing-input/apksigner.jar > signing-input/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: env.QM_MODE == 'local-sign'
+        with:
+          name: TheSupplyCorps-offline-signing-input-NOT-FOR-INSTALL
+          path: signing-input/
+          if-no-files-found: error
+      - name: Verify and stage signed APK
+        if: env.QM_MODE != 'local-sign'
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
+          if [[ "$QM_MODE" == 'signed-staged' ]]; then APK=releases/current.apk; fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee apk-signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
@@ -100,8 +94,9 @@ jobs:
           EXPECTED_CODE="$(node -p 'require("./package.json").version.split(".").at(-1)')"
           grep -q "versionCode='$EXPECTED_CODE'" apk-package.txt
           cp "$APK" dist/TheSupplyCorps-alpha.apk
-          node -e 'const fs=require("fs"); fs.writeFileSync("dist/version.json",JSON.stringify({version:require("./package.json").version,persistentSigning:process.env.QM_PERSISTENT==="true",commit:process.env.GITHUB_SHA}))'
+          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
+        if: env.QM_MODE != 'local-sign'
         with:
           name: TheSupplyCorps-V1-Android-alpha
           path: |
@@ -117,6 +112,16 @@ jobs:
         with:
           name: TheSupplyCorps-V1-Preview
           path: v1-dispatch.png
+      - name: Keep previous signed Android release while web is updated
+        if: env.QM_MODE == 'local-sign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        run: |
+          curl --fail --location --retry 3 'https://alfonsogordon.github.io/Quartermaster/alpha/TheSupplyCorps-alpha.apk' -o dist/TheSupplyCorps-alpha.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/TheSupplyCorps-alpha.apk | tee apk-signature.txt
+          grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
+          grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
+          APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
+          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,commit:process.env.GITHUB_SHA}))'
       - name: Compose Pages without changing main
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
         run: |

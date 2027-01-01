@@ -11,13 +11,13 @@ const options={balanced:'high',high:'classic',classic:'balanced'};
 function label(active=false){
   if(!button)return;
   const t=mode==='balanced'?'Cinematic':mode==='high'?'High':'Classic';
-  const title='3D: '+t+(mode!=='classic'&&!active?' · map':'');
+  const title=failed&&mode!=='classic'?'3D: Classic fallback': '3D: '+t+(mode!=='classic'&&!active?' · map':'');
   if(button.textContent!==title)button.textContent=title;
   button.setAttribute('aria-label','Graphics quality: '+t+'. Tap to change');
-  button.title='Cinematic → High → Classic. Cinematic graphics support all 3D views.';
+  button.title=failed?'3D graphics unavailable. Tap to retry cinematic graphics.':'Cinematic → High → Classic. Cinematic graphics support all 3D views.';
 }
 function hide(){if(engine){engine.element.hidden=true;engine.hud.hidden=true}label(false)}
-if(button){button.hidden=false;button.addEventListener('click',()=>{mode=options[mode];try{localStorage.setItem(PREF,mode)}catch{}if(engine){engine.sizeKey='';engine.renderer.shadowMap.enabled=true}if(mode==='classic')hide();label()})}
+if(button){button.hidden=false;button.addEventListener('click',()=>{if(failed){if(engine){engine.renderer.dispose();engine.element.remove();engine.hud.remove();engine=null}failed=false;lastError='';mode='balanced'}else mode=options[mode];try{localStorage.setItem(PREF,mode)}catch{}if(engine){engine.sizeKey='';engine.renderer.shadowMap.enabled=true}if(mode==='classic')hide();label()})}
 
 const random=(seed)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 function texture(seed,kind){
@@ -64,7 +64,7 @@ function material(kind){
 uniform sampler2D uTexture;
 uniform float uTravel,uWet,uTime,uWater,uDamage;
 `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      vec2 uv=${ground?'vec2(vQM.x,vQM.z+uTravel)*.40':'vec2(vQM.x+vQM.z*.71,vQM.y+vQM.z*.43)*2.3'};
+      vec2 uv=${ground?'vec2(vQM.x,vQM.z+uTravel)*.40':'vec2(vQM.x+vQM.z*.71,vQM.y+vQM.z*.43)*1.45'};
       float pat=texture2D(uTexture,uv).r, coarse=texture2D(uTexture,uv*.24).r;
       float fine=texture2D(uTexture,uv*4.7).r;
       ${kind==='shadow'?'':`float detail=(pat-.48)*${ground?'1.60':'.68'}+(coarse-.48)*${ground?'1.32':'.46'}+(fine-.48)*.18;
@@ -82,11 +82,11 @@ uniform float uTravel,uWet,uTime,uWater,uDamage;
       vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
       vec3 rx=cross(sy,normal),ry=cross(normal,sx);float determinant=dot(sx,rx);
       vec3 grad=sign(determinant)*(dFdx(ht)*rx+dFdy(ht)*ry);
-      normal=normalize(abs(determinant)*normal-grad*${ground?'.020':'.006'});`}
+      normal=normalize(abs(determinant)*normal-grad*${ground?'.020':'.0025'});`}
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       ${kind==='road'?'float puddle=smoothstep(.39,.64,coarse)*uWet;roughnessFactor=mix(.91,.20,puddle);':kind==='terrain'?'float pooling=smoothstep(.43,.66,coarse);roughnessFactor=mix(.96,.23,uWet*pooling);if(uWater>.5)roughnessFactor=.20;':kind==='shadow'||kind==='translucent'?'':'roughnessFactor=mix(roughnessFactor,.32,uWet*(.45+.55*smoothstep(.32,.68,coarse)));'}`);
   };
-  m.customProgramCacheKey=()=>kind+'-wet-5';
+  m.customProgramCacheKey=()=>kind+'-wet-7';
   return m;
 }
 class Batch {
@@ -253,6 +253,7 @@ function init(){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+  renderer.debug.onShaderError=()=>{throw new Error('WebGL shader compilation failed')};
   const element=renderer.domElement;element.className='qm-gpu';element.style.pointerEvents='none';element.hidden=true;base.insertAdjacentElement('afterend',element);
   const hud=document.createElement('canvas');hud.className='qm-gpu';hud.style.pointerEvents='none';hud.hidden=true;element.insertAdjacentElement('afterend',hud);
   const scene=new T.Scene();scene.background=new T.Color(0x555c58);scene.fog=new T.FogExp2(0x8b8c7b,.034);
@@ -260,7 +261,7 @@ function init(){
   const ambient=new T.HemisphereLight(0xbfcbd2,0x4d412e,1.65);scene.add(ambient);
   const sun=new T.DirectionalLight(0xffd7a0,2.65);sun.castShadow=true;scene.add(sun,sun.target);
   Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:95});
-  sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00015;sun.shadow.normalBias=.045;sun.shadow.radius=3;
+  sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00025;sun.shadow.normalBias=.065;sun.shadow.radius=3;
   const batches=Object.fromEntries(layers.map(k=>[k,new Batch(k,scene)]));
   const sky=makeSky(scene),scenery=makeScenery(scene),rain=makeRain(scene),environment=makeEnvironment(renderer,scene);
   element.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;lastError='WebGL context lost';hide()});
