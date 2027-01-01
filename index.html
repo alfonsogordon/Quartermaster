@@ -962,7 +962,7 @@ const orbX=w*(.17+.66*((weather.hour+6)%24/24)),orbOpacity=(1-weather.cloud)*(1-
 // Stable world tiles: integer IDs, shared vertices and explicit surface passes.
 const range=drawRange(),tileRange=Math.ceil(30*range),segment=3,slot0=Math.floor(travel/segment),terrainFaces=[],roadFaces=[],vergeFaces=[],detailFaces=[],trackFaces=[],wet=weather.wetness;
 const rearCols=['#788664','#80906b','#74815f','#87936f'],mudCols=['#77705e','#79715f','#7b7360','#746d5c'],warGround=rearCols.map((c,i)=>mixColor(c,mudCols[i],damage));
-const groundCols=water&&!barge?['#6a9295','#729b9c','#789d9d','#719599']:air?['#8b9c84','#96a58f','#899983','#9bab92']:ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
+const groundCols=water&&!barge?['#6a9295','#729b9c','#789d9d','#719599']:ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
 const roadCols=(ww1?['#8a7b67','#8e7f6b','#887965','#8c7d69']:['#a28f78','#a8957e','#ad9980','#a5927a']).map((c,i)=>mixColor(c,ww1?['#62564b','#64584c','#60554a','#63574b'][i]:['#887968','#8d7e6d','#928272','#8a7a69'][i],wet)),rutColor=mixColor('#6b5c4d','#403a33',wet),puddleColor=mixColor('#655849','#a6aca6',wet);
 const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,z1],[a+x2,y,z1],[b+x2,y,z2],[b+x1,y,z2]],c,alpha)};
 // Draw globally aligned terrain squares once, rather than strips moving with the vehicle.
@@ -971,6 +971,19 @@ faces=terrainFaces;
 for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
  const cell=sharedTerrainChunk(ix,iy),corners=[[ix,iy],[ix+1,iy],[ix+1,iy+1],[ix,iy+1]].map(([x,y])=>world.local(WORLD_W*.5+x*24*terrainUnit,WORLD_H*.5+y*24*terrainUnit));
  add(corners.map(p=>[p.x,-.025,p.z]),groundCols[cell.tint]);
+}
+// Persistent vegetation candidates are shared by every land and air viewpoint.
+const sharedTrees=[];
+if(!water||barge){
+ const nearbyEdges=roadNetwork().edges.map(([i,j])=>[world.local(...point(i,WORLD_W,WORLD_H)),world.local(...point(j,WORLD_W,WORLD_H))]).filter(([a,b])=>Math.min(a.x,b.x)<110*range&&Math.max(a.x,b.x)>-110*range&&Math.min(a.z,b.z)<110*range&&Math.max(a.z,b.z)>-110*range);
+ for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
+  const cell=sharedTerrainChunk(ix,iy);if(!cell.tree)continue;
+  const p=world.local(WORLD_W*.5+(ix*24+cell.ox)*terrainUnit,WORLD_H*.5+(iy*24+cell.oy)*terrainUnit);
+  if(Math.hypot(p.x,p.z)>90*range)continue;
+  if(nearbyEdges.some(([a,b])=>{const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(p.x-a.x-u*dx,p.z-a.z-u*dz)<8}))continue;
+  if(!air&&Math.abs(p.x-road(p.z))<9)continue;
+  sharedTrees.push({p,cell});
+ }
 }
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=(n+1)*segment-travel,r1=road(z1),r2=road(z2),rng=rand(((sceneSign<0?-n-1:n)+100000)*7919),tint=Math.floor(rng()*4);
@@ -1168,6 +1181,7 @@ function drawSite(index,z){
 const destinationZ=stationary?0:world.local(...geom.points.at(-1)).z,departureZ=stationary?-999:world.local(...geom.points[0]).z;
 const sharedSites=new Map();for(const n of neighbors){if(n.site===null||n.site===j.from||n.site===j.to||Math.abs(n.side)>5||Math.abs(n.z)>42||sharedSites.has(n.site))continue;sharedSites.set(n.site,world.local(...point(n.site,WORLD_W,WORLD_H)).z)}
 
+for(const {p,cell} of sharedTrees)tree3(p.x,p.z,cell.height,cell.seed);
 if(!water&&!air){for(let n=slot0-18;n<=slot0+18;n++){let rz=rand((n+100000)*13007),zz=n*segment-travel+.4+rz()*1.9;for(const side of [-1,1]){let xx=road(zz)+side*(3.9+rz()*2.4);grass(xx,zz,n*393+side*21);if(n%4===0&&Math.abs(zz)<54)bush(xx+side*.8,zz+.6,.38+rz()*.38,rz()*6)}}const spacing=SCENERY_SPACING,span=Math.ceil(5*range),start=Math.floor(travel/spacing)-span;for(let idx=start;idx<start+span*2+1;idx++){let z=sceneryZ(idx,spacing,travel);if(Math.abs(z-destinationZ)<14||Math.abs(z-departureZ)<14||[...sharedSites.values()].some(v=>Math.abs(v-z)<12))continue;let r=rand((idx*sceneSign+100000)*2017+sceneA*311+sceneB*701),side=(railSight?1:r()<.5?-1:1)*sceneSign,x=road(z)+side*(5.5+r()*10),pick=r();if(pick<(ww1?.72-.32*damage:.57)){tree3(x,z,3.0+r()*2.6,scenerySeed(idx,side,473));if(r()>.55)tree3(x+side*2.4,z+2,2.2+r()*2.2,scenerySeed(idx,side,474))}else if(pick<(ww1?.84-.25*damage:.70)){post(road(z)+side*4.25,z);post(road(z+8)+side*4.25,z+8);add([[road(z)+side*4.25,3.08,z],[road(z+8)+side*4.25,3.08,z+8],[road(z+8)+side*4.25,3.11,z+8],[road(z)+side*4.25,3.11,z]],'#6a6552')}else if(pick<(ww1?.93-.20*damage:.79)){let cx=road(z)+side*6.4;tent(cx,z,1.15);tent(cx+side*3.2,z+2.1,1.02);crate(cx,z-2);crate(cx+side*.65,z-1.9);flag(cx+side*2,z-2.1);npc(cx+side*.6,z-3.0,.6,false,false,false,idx);npc(cx+side*2.3,z-1.5,-1.1,false,false,true,idx+2);if(s.xp<WW1_LIMIT&&idx%2===0)horse(cx+side*4,z+1.1,.8,false,idx);for(let i=0;i<3;i++)box(cx+i*.48,.15,z-2.6,.47,.29,.38,['#c5ae80','#95805c','#ac986b'],.2)}else if(pick<(ww1?.93+.06*damage:.89)&&(!ww1||r()<damage)){ruin(road(z)+side*5.4,z);damagedGround(road(z)+side*4.9,z+1.8,idx*111);smoke(road(z)+side*7,z+.7,1.8)}else if(pick>.95&&front){truck(road(z)+side*5.2,z,Math.atan2((road(z+1)-road(z-1))/2,1)+.12,2.0);crate(road(z)+side*7,z+2.3,.48)}}
 // Traffic arrives in irregular waves, with long empty intervals and local convoy activity.
 if(!rail){const hub=['port','rail','depot','shop','office'].includes(PLACES[j.to].kind),period=front?52:hub?65:105,phaseTime=motionTime+sceneA*11+sceneB*17,cycle=Math.floor(phaseTime/period),phase=phaseTime%period,rng=rand((cycle+100000)*4987+sceneA*157+sceneB*257),horsePass=ww1&&rng()<.63,convoy=front&&rng()>.60?2+(rng()>.75?1:0):1,pace=horsePass?2.2:5.5;for(let k=0;k<convoy;k++){const passing=94-(phase-k*3.7)*(pace+speed);if(passing<-92||passing>94)continue;const angle=Math.PI+Math.atan2((road(passing+1)-road(passing-1))/2,1);if(horsePass)cart(road(passing)+1.45,passing,angle);else truck(road(passing)+1.45,passing,angle,2.05,pace)}}
