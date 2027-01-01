@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle state) {
         pendingStaff=getIntent().getStringExtra("qm_staff");
         registerPlugin(QMWidgetPlugin.class);
+        registerPlugin(QMUpdaterPlugin.class);
         super.onCreate(state); immersive();
     }
     synchronized String consumeStaff(){String id=pendingStaff;pendingStaff=null;return id;}

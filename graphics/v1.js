@@ -212,7 +212,7 @@ function updateScenery(e,data){
     if(!bare&&ci<70){for(let j=0;j<2;j++){set(canopy,ci++,x+(j-.5)*leaf,h*.95+j*.40*leaf,z+j*.39,leaf*1.4,leaf*.85,leaf*1.2,q.a+j)}}
   }
   canopy.count=ci;for(let i=0;i<scrubData.length;i++){let q=scrubData[i],z=cycle(q.z,160),scale=q.s*Math.max(.001,1-damage*1.15)*fade(z,160);scale*=.04+.96*clearance(z,q.x,13);set(scrub,i,road(z)+q.side*q.x,scale*.35,z,scale*1.3,scale*.65,scale,q.a)}
-  for(let i=0;i<32;i++){const z=cycle(i*11.7,240),side=i%2?1:-1,x=road(z)+side*(40+(i%5)*7),v=fade(z,240);set(hill,i,x,-3.0,z,(16+(i%4)*6)*v,(4+(i%3)*2)*v,(18+(i%3)*9)*v,i*.72)}
+  for(let i=0;i<32;i++){const horizon=240*(data.range||1),z=cycle(i*11.7*(data.range||1),horizon),side=i%2?1:-1,x=road(z)+side*(40+(i%5)*7),v=fade(z,horizon);set(hill,i,x,-3.0,z,(16+(i%4)*6)*v,(4+(i%3)*2)*v,(18+(i%3)*9)*v,i*.72)}
   grass.material.color.set(weather.season==='Winter'?0x939084:front?0x655b3c:0x626e46);
   for(const m of a.all){m.instanceMatrix.needsUpdate=true;m.material.roughness=1-weather.wetness*(m===rock?.58:.32);}
 }
@@ -317,11 +317,11 @@ function render(labels=[]){
     const q=mode==='high'?Math.min(d,1.8):Math.min(d,1.10),width=w/d,height=h/d,key=width+'x'+height+'@'+q;
     if(e.sizeKey!==key){e.sizeKey=key;e.renderer.setPixelRatio(q);e.renderer.setSize(width,height,false);e.hud.width=w;e.hud.height=h;e.camera.aspect=w/h;
       const res=mode==='high'?1536:768;e.sun.shadow.mapSize.set(res,res);if(e.sun.shadow.map){e.sun.shadow.map.dispose();e.sun.shadow.map=null}}
-    e.camera.fov=2*Math.atan(h/(2*f))*180/Math.PI;e.camera.updateProjectionMatrix();e.camera.projectionMatrix.elements[9]=-.12;
+    e.camera.far=Math.max(150,(frame.far||85)+35);e.camera.fov=2*Math.atan(h/(2*f))*180/Math.PI;e.camera.updateProjectionMatrix();e.camera.projectionMatrix.elements[9]=-.12;
     e.camera.position.set(-cam[0],cam[1],cam[2]);e.camera.lookAt(-focus[0],focus[1],focus[2]);e.sky.sky.position.copy(e.camera.position);
     const sunAngle=(weather.hour-6)*Math.PI/12,day=clamp((weather.light-.25)/.75,0,1),cloud=weather.cloud;
     const fogColor=new T.Color().setRGB(.43*day+.13,.44*day+.14,.43*day+.16,T.SRGBColorSpace);
-    e.scene.fog.color.copy(fogColor);e.scene.fog.density=(front?.024:.0165)+weather.mist*.033+weather.rain*.013;
+    e.scene.fog.color.copy(fogColor);e.scene.fog.density=(front?.024:.0165)/Math.sqrt(frame.range||1)+weather.mist*.033+weather.rain*.013;
     e.ambient.color.set(day>.35?0xbec5c9:0x657c9b);e.ambient.intensity=.72+day*(1.10+cloud*.45);
     e.sun.color.set(day>.4?0xffdfb7:0x9baad3);e.sun.intensity=day*(3.0-cloud*1.65)+.12;
     const dir=new T.Vector3(-.38,Math.max(.13,Math.sin(sunAngle)*.43),.84).normalize();

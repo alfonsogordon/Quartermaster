@@ -33,6 +33,7 @@ if(!xml.includes('DispatchWidget'))xml=xml.replace('</application>',`<receiver a
     <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
     <meta-data android:name="android.appwidget.provider" android:resource="@xml/dispatch_widget_info"/>
     </receiver></application>`);
+if(!xml.includes('android.permission.REQUEST_INSTALL_PACKAGES'))xml=xml.replace('</manifest>','<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /></manifest>');
 await writeFile(manifest,xml);
 const gradle='android/app/build.gradle';
 const version=JSON.parse(await readFile('package.json','utf8')).version;

@@ -33,8 +33,8 @@ try {
     const dateNow=Date.now,perfNow=performance.now.bind(performance),fixedDate=dateNow(),fixedPerf=perfNow();
     Date.now=()=>fixedDate;Object.defineProperty(performance,'now',{configurable:true,value:()=>fixedPerf});
     try{for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5,0]){
-      camera.yaw=yaw;drawFollow(w,h,d,a);counts.push(window.QMGraphics.stats.triangles);
-    }} finally {camera.yaw=original;Date.now=dateNow;delete performance.now;}
+      camera.yaw=yaw;followCamera=null;drawFollow(w,h,d,a);counts.push(window.QMGraphics.stats.triangles);
+    }} finally {camera.yaw=original;followCamera=null;Date.now=dateNow;delete performance.now;}
     return {counts,failed:window.QMGraphics.stats.failed,stableId:scenerySeed(12,1,473)===scenerySeed(12,1,473),spacing:sceneryZ(13,SCENERY_SPACING,100)-sceneryZ(12,SCENERY_SPACING,100)};
   });
   assert.equal(orbit.failed,false);assert(orbit.stableId);assert.equal(orbit.spacing,23);
@@ -42,6 +42,18 @@ try {
   assert(orbit.counts.every(n=>n===orbit.counts[0]),JSON.stringify(orbit));
   console.log('Passed: full camera orbit, stable scenery slots, consistent GPU topology.',orbit.counts);
 
+  const features=await page.evaluate(()=>{
+    const a=selected(), old=s.xp, jobs=a.jobs, initialRange=drawDistance;
+    const list=offers({...a,jobs:[]}), outpost=visiblePlaces().find(x=>x.p.kind==='outpost');
+    const rear=frontDamage(point(0,WORLD_W,WORLD_H)),near=outpost?frontDamage(point(outpost.i,WORLD_W,WORLD_H)):0;
+    const ranges=[];for(let i=0;i<4;i++){ranges.push(drawRange());document.getElementById('drawDistance').click()}
+    return {ranges,initialRange,currentRange:drawDistance,lanes:[laneFor(0),laneFor(4),laneFor(10)],special:list.some(j=>j.requiredType===a.type),generic:list.some(j=>j.requiredType==null),weights:list.every(j=>j.weight<=VEH[a.type].capacity),near,rear,version:alphaNumber(ALPHA_VERSION),comparison:alphaNumber('1.0.0-alpha.10')>alphaNumber('1.0.0-alpha.9')};
+  });
+  assert.equal(features.version,10);assert(features.comparison);
+  assert.deepEqual(features.ranges.slice().sort((a,b)=>a-b),[1,1.5,2,3]);assert.equal(features.initialRange,features.currentRange);
+  assert(features.lanes.every(x=>x<0));assert(features.special&&features.generic&&features.weights);
+  assert(features.near>features.rear);
+  console.log('Passed: Alpha 10 specialist cargo, left-hand lanes, front-zone gradient, draw settings and numeric update versions.',features);
   const motion=await page.evaluate(()=>{
     const {w,h,d}=mapSize(),a=selected(),dateNow=Date.now,base=dateNow(),samples=[];
     try{for(let i=0;i<16;i++){Date.now=()=>base+i*90;drawFollow(w,h,d,a);samples.push(window.QMGraphics.stats.triangles)}}
@@ -50,6 +62,16 @@ try {
   });
   assert(!motion.failed&&motion.samples.every(n=>n>0));
   console.log('Passed: 16 advancing travel frames with graphics active.',motion.samples);
+  const modes=await page.evaluate(()=>{
+    const {w,h,d}=mapSize(),old=drawDistance,results=[];drawDistance='Low';
+    try{for(let type=0;type<VEH.length;type++){
+      const a={id:9000+type,at:0,type,crew:'Arthur',jobs:[{from:0,to:15,start:now()-5000,end:now()+5000,pathNodes:[0,15],name:'Test freight',transportType:type}]};
+      drawFollow(w,h,d,a);results.push({type,active:window.QMGraphics.active,triangles:window.QMGraphics.stats.triangles});
+    }}finally{drawDistance=old;followCamera=null;}
+    return results;
+  });
+  assert.equal(modes.length,15);assert(modes.every(m=>m.active&&m.triangles>0),JSON.stringify(modes));
+  console.log('Passed: all 15 transport modes draw travelling scenes.',modes);
   const weatherCheck=await page.evaluate(()=>{const original=s.worldStarted,originalAt=selected().at,rainSlot=Array.from({length:100},(_,i)=>i).find(i=>weatherAt(i)==='Rain');s.worldStarted=now()-rainSlot*WEATHER_PERIOD-WEATHER_TRANSITION-1000;const outpost=visiblePlaces().find(x=>x.p.kind==='outpost');const damage=outpost?frontDamage(point(outpost.i,WORLD_W,WORLD_H)):0;return {rain:worldConditions().rain,damage,original};});
   assert.equal(weatherCheck.rain,1);
   await page.waitForFunction(()=>window.QMGraphics.stats.rainParticles>0);
@@ -75,7 +97,7 @@ try {
   assert.equal(await page.locator('#devUnlock').innerText(),'THE SUPPLY CORPS');
   assert.match(await page.locator('#apkDownload').getAttribute('href'),/TheSupplyCorps-alpha\.apk$/);
   assert.equal(await page.evaluate(()=>KEY),'quartermaster-career-v05');
-  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 9/);
+  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 10/);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'v1-dispatch.png'});
   console.log('Passed: new job, GPU rendering, quality cycling, classic fallback, map, reload/save.');
