@@ -193,25 +193,25 @@ function makeScenery(scene){
 function updateScenery(e,data){
   const a=e.scenery,{travel,road,weather,water,air,front,preview,stationary}=data,damage=data.damage||0;
   const {grass,rock,branch,trunk,canopy,hill,scrub,scrubData,grassData,rockData,treeData,set}=a;
-  for(const m of a.all)m.visible=!water&&!air;
-  if(water||air)return;
+  for(const m of a.all)m.visible=(!water||data.barge)&&!air;
+  if((water&&!data.barge)||air)return;
   // Recycle at the distant back/front limits, not 25m behind the player.
   // Fade to zero before a wrap; camera orbit cannot expose a teleport.
   const cycle=(z,n)=>((z-travel+n*.5)%n+n)%n-n*.5;
   const fade=(z,n)=>{const u=clamp((n*.5-Math.abs(z)-2)/(n*.16),0,1);return u*u*(3-2*u);};
   const clearance=(z,x,r)=>!(preview||stationary)||x>=12?1:clamp((Math.abs(z)-r+4)/8,0,1);
-  for(let i=0;i<grassData.length;i++){let q=grassData[i],z=cycle(q.z,140),x=road(z)+q.side*q.x,s=q.s*Math.max(.001,1-damage*1.1)*fade(z,140);
+  for(let i=0;i<grassData.length;i++){let q=grassData[i],z=cycle(q.z,140),x=road(z)+q.side*(q.x+(data.barge?5:0)),s=q.s*Math.max(.001,1-damage*1.1)*fade(z,140);
     s*=.28+.72*clearance(z,q.x,11);
     set(grass,i,x,0,z,s,s,s,q.a+Math.sin(data.t*1.9+q.a)*.06)}
-  for(let i=0;i<rockData.length;i++){const q=rockData[i],z=cycle(q.z,140),s=q.s*fade(z,140);set(rock,i,road(z)+q.side*q.x,.045*s,z,s*1.45,s*.49,s,q.a)}
+  for(let i=0;i<rockData.length;i++){const q=rockData[i],z=cycle(q.z,140),s=q.s*fade(z,140);set(rock,i,road(z)+q.side*(q.x+(data.barge?5:0)),.045*s,z,s*1.45,s*.49,s,q.a)}
   let ci=0;
   for(let i=0;i<treeData.length;i++){
-    const q=treeData[i],z=cycle(q.z,180),x=road(z)+q.side*q.x,sz=q.s*fade(z,180),h=(3.60-2.35*damage)*sz,bare=q.bare,leaf=sz*Math.max(0,1-damage*1.25);
+    const q=treeData[i],z=cycle(q.z,180),x=road(z)+q.side*(q.x+(data.barge?5:0)),sz=q.s*fade(z,180),h=(3.60-2.35*damage)*sz,bare=q.bare,leaf=sz*Math.max(0,1-damage*1.25);
     set(trunk,i,x,h*.5,z,sz,h,sz,q.a,.04*Math.sin(i*3));
     for(let j=0;j<3;j++){let k=i*3+j,side=j%2?1:-1,ls=sz*(1.1+j*.32),bend=side*(.45+j*.17);set(branch,k,x+side*.34*sz,h*(.58+j*.118),z+(j-.7)*.13,sz*.65,ls,sz*.65,q.a,bend);}
     if(!bare&&ci<70){for(let j=0;j<2;j++){set(canopy,ci++,x+(j-.5)*leaf,h*.95+j*.40*leaf,z+j*.39,leaf*1.4,leaf*.85,leaf*1.2,q.a+j)}}
   }
-  canopy.count=ci;for(let i=0;i<scrubData.length;i++){let q=scrubData[i],z=cycle(q.z,160),scale=q.s*Math.max(.001,1-damage*1.15)*fade(z,160);scale*=.04+.96*clearance(z,q.x,13);set(scrub,i,road(z)+q.side*q.x,scale*.35,z,scale*1.3,scale*.65,scale,q.a)}
+  canopy.count=ci;for(let i=0;i<scrubData.length;i++){let q=scrubData[i],z=cycle(q.z,160),scale=q.s*Math.max(.001,1-damage*1.15)*fade(z,160);scale*=.04+.96*clearance(z,q.x,13);set(scrub,i,road(z)+q.side*(q.x+(data.barge?5:0)),scale*.35,z,scale*1.3,scale*.65,scale,q.a)}
   for(let i=0;i<32;i++){const horizon=240*(data.range||1),z=cycle(i*11.7*(data.range||1),horizon),side=i%2?1:-1,x=road(z)+side*(40+(i%5)*7),v=fade(z,horizon);set(hill,i,x,-3.0,z,(16+(i%4)*6)*v,(4+(i%3)*2)*v,(18+(i%3)*9)*v,i*.72)}
   grass.material.color.set(weather.season==='Winter'?0x939084:front?0x655b3c:0x626e46);
   for(const m of a.all){m.instanceMatrix.needsUpdate=true;m.material.roughness=1-weather.wetness*(m===rock?.58:.32);}
@@ -327,7 +327,7 @@ function render(labels=[]){
     const dir=new T.Vector3(-.38,Math.max(.13,Math.sin(sunAngle)*.43),.84).normalize();
     e.sun.target.position.set(-focus[0],0,focus[2]);e.sun.position.copy(e.sun.target.position).addScaledVector(dir,32);
     e.sky.u.uTime.value=t;e.sky.u.uLight.value=day;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
-    uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=.10+weather.wetness*.70;uniforms.uTime.value=t;uniforms.uWater.value=water?1:0;
+    uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=.10+weather.wetness*.70;uniforms.uTime.value=t;uniforms.uWater.value=water&&!frame.barge?1:0;
     updateScenery(e,frame);updateRain(e,frame);e.damage=frame.damage||0;e.triangles=0;for(const b of Object.values(e.batches)){b.upload();e.triangles+=b.count/3}
     e.renderer.render(e.scene,e.camera);overlays(e,labels,d);
     e.element.hidden=false;e.hud.hidden=false;label(true);frame=null;return true;
