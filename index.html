@@ -673,6 +673,27 @@ function sharedTerrainChunk(ix,iy){
  if(terrainChunks.size>=4096)terrainChunks.delete(terrainChunks.keys().next().value);
  terrainChunks.set(key,cell);return cell;
 }
+// Water geography is derived from permanent campaign locations, not the active vehicle.
+let waterGeographyMemo=null;
+function worldWaterGeography(){
+ if(waterGeographyMemo)return waterGeographyMemo;
+ const canals=PLACES.map((p,i)=>({p,i})).filter(v=>v.p.kind==='canal').sort((a,b)=>a.p.wy-b.p.wy||a.p.wx-b.p.wx),ports=PLACES.map((p,i)=>({p,i})).filter(v=>v.p.kind==='port'),segments=[];
+ const append=(a,b,kind)=>{let prev=curve(a,b,0,WORLD_W,WORLD_H);for(let n=1;n<=24;n++){const next=curve(a,b,n/24,WORLD_W,WORLD_H);segments.push({a:prev,b:next,kind});prev=next}};
+ for(let n=1;n<canals.length;n++)append(canals[n-1].i,canals[n].i,'canal');
+ for(let a=0;a<ports.length;a++)for(let b=a+1;b<ports.length;b++)append(ports[a].i,ports[b].i,'sea');
+ return waterGeographyMemo=segments;
+}
+function geographicWater(x,y){
+ const scale=MAP_WORLD_SPAN*1000/Math.min(WORLD_W,WORLD_H);
+ let sea=false;
+ for(const {a,b,kind} of worldWaterGeography()){
+  const width=(kind==='sea'?18000:4.4)/scale;
+  if(x<Math.min(a[0],b[0])-width||x>Math.max(a[0],b[0])+width||y<Math.min(a[1],b[1])-width||y>Math.max(a[1],b[1])+width)continue;
+  const dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
+  if(Math.hypot(x-a[0]-u*dx,y-a[1]-u*dy)<width){if(kind==='canal')return 'canal';sea=true}
+ }
+ return sea?'sea':'land';
+}
 function sceneContext(viewer,at=now(),preview=false){
  const positions=staffWorldFrame(at),self=positions.get(viewer.id),current=self?.pose||staffPose(viewer,WORLD_W,WORLD_H,at),dir=self?.dir||current.direction||siteHeading(current.location),ref=current.point,metric=self?.metric||worldEdgeMetric(viewer,current,dir),scale=metric.scale,nx=-dir[1],ny=dir[0],local=(x,y)=>{const dx=x-ref[0],dy=y-ref[1];return{x:(dx*nx+dy*ny)*scale,z:(dx*dir[0]+dy*dir[1])*scale}},actor=self?local(self.x,self.y):{x:laneFor(viewer.type),z:0};
  const global=(x,z)=>[ref[0]+(x*nx+z*dir[0])/scale,ref[1]+(x*ny+z*dir[1])/scale];return{positions,current,dir,ref,local,global,actor,...metric}
@@ -937,7 +958,7 @@ function cameraVisual(id,t){
 function drawFollow(w,h,d,a,preview=false){
 const frameTime=now(),world=sceneContext(a,frameTime,preview),stationary=!world.current.moving,j=(!stationary&&a.jobs[0])||{from:world.current.location,to:world.current.location,start:now(),end:now()},type=a.type,vehicleMode=transportMode(type),water=isWater(type),air=isAir(type),rail=vehicleMode==='rail',mounted=vehicleMode==='horse',mule=vehicleMode==='mule',wagon=vehicleMode==='wagon',barge=vehicleMode==='barge',airship=vehicleMode==='airship',t=performance.now()/1000,elapsed=stationary?0:Math.max(0,(now()-j.start)/1000),speed=stationary?0:visualSpeed(type,j.speedBonus),travel=sceneVisualTravel(a,world,frameTime),f=Math.min(w*.89,h*1.04),targetY=mounted?1.55:mule?1.25:wagon?1.6:airship?2.5:barge?1.45:type<=3?.90:air?1.8:water?1.0:1.35,actorX=world.actor.x,actorZ=world.actor.z,weather=worldConditions(),motionTime=(frameTime-s.worldStarted)/1000,railSight=!stationary&&!rail&&!air&&!water&&(world.edgeA%3===0||world.edgeB%3===0||PLACES[world.edgeA].kind==='rail'||PLACES[world.edgeB].kind==='rail');
 const neighbors=sharedStaffNearby(a,w,h,frameTime,preview,world),sceneA=world.edgeA,sceneB=world.edgeB,sceneSign=world.sign,ww1=s.xp<WW1_LIMIT,damage=frontDamage(world.current.point,frameTime),front=damage>.45;
-const geom=world.current.geometry,progress=world.current.progress,total=(geom?.length||1)*world.scale,projected=geom?.points.map(p=>world.local(...p)),roadCache=new Map(),road=z=>{if(water||air)return 0;if(roadCache.has(z))return roadCache.get(z);let result=0;if(geom){const target=progress*total+z;let best=null;for(let i=1;i<geom.points.length;i++){const a=projected[i-1],b=projected[i];if((z-a.z)*(z-b.z)>0||Math.abs(b.z-a.z)<1e-5)continue;const f=(z-a.z)/(b.z-a.z),along=(geom.lengths[i-1]+f*(geom.lengths[i]-geom.lengths[i-1]))*world.scale,score=Math.abs(along-target);if(!best||score<best.score)best={x:a.x+f*(b.x-a.x),score}}result=best?best.x:world.local(...routePoint(geom,progress+z/total)).x}roadCache.set(z,result);return result},heading=0,viewCam=cameraVisual(preview?"site"+a.at:a.id,t),yaw=viewCam.yaw+heading,zoom=clamp((viewCam.radius-8)/17,0,1),pitch=preview?viewCam.pitch:viewCam.pitch+(1.20-viewCam.pitch)*zoom,ry=Math.min(preview?24:18,viewCam.radius)*(airship?2.5:barge||wagon?1.8:type>=4?1.35:1);
+const geom=world.current.geometry,progress=world.current.progress,total=(geom?.length||1)*world.scale,projected=geom?.points.map(p=>world.local(...p)),roadCache=new Map(),road=z=>{if(air||(water&&!barge))return 0;if(roadCache.has(z))return roadCache.get(z);let result=0;if(geom){const target=progress*total+z;let best=null;for(let i=1;i<geom.points.length;i++){const a=projected[i-1],b=projected[i];if((z-a.z)*(z-b.z)>0||Math.abs(b.z-a.z)<1e-5)continue;const f=(z-a.z)/(b.z-a.z),along=(geom.lengths[i-1]+f*(geom.lengths[i]-geom.lengths[i-1]))*world.scale,score=Math.abs(along-target);if(!best||score<best.score)best={x:a.x+f*(b.x-a.x),score}}result=best?best.x:world.local(...routePoint(geom,progress+z/total)).x}roadCache.set(z,result);return result},heading=0,viewCam=cameraVisual(preview?"site"+a.at:a.id,t),yaw=viewCam.yaw+heading,zoom=clamp((viewCam.radius-8)/17,0,1),pitch=preview?viewCam.pitch:viewCam.pitch+(1.20-viewCam.pitch)*zoom,ry=Math.min(preview?24:18,viewCam.radius)*(airship?2.5:barge||wagon?1.8:type>=4?1.35:1);
 const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
 const focusX=preview?road(10)-9:actorX,focusY=preview?1.15:targetY+(air?flightAltitude(progress,!stationary):0),focusZ=preview?6:actorZ;const cam=[focusX+sy*cp*ry,focusY+sp*ry,focusZ-cy*cp*ry],right=[cy,0,sy],up=[-sp*sy,cp,sp*cy],forward=[-sy*cp,-sp,cy*cp];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cameraPoint=p=>{let q=[p[0]-cam[0],p[1]-cam[1],p[2]-cam[2]];return[dot(q,right),dot(q,up),dot(q,forward)]};
@@ -962,7 +983,7 @@ const orbX=w*(.17+.66*((weather.hour+6)%24/24)),orbOpacity=(1-weather.cloud)*(1-
 // Stable world tiles: integer IDs, shared vertices and explicit surface passes.
 const range=drawRange(),tileRange=Math.ceil(30*range),segment=3,slot0=Math.floor(travel/segment),terrainFaces=[],roadFaces=[],vergeFaces=[],detailFaces=[],trackFaces=[],wet=weather.wetness;
 const rearCols=['#788664','#80906b','#74815f','#87936f'],mudCols=['#77705e','#79715f','#7b7360','#746d5c'],warGround=rearCols.map((c,i)=>mixColor(c,mudCols[i],damage));
-const groundCols=water&&!barge?['#6a9295','#729b9c','#789d9d','#719599']:ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
+const groundCols=ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
 const roadCols=(ww1?['#8a7b67','#8e7f6b','#887965','#8c7d69']:['#a28f78','#a8957e','#ad9980','#a5927a']).map((c,i)=>mixColor(c,ww1?['#62564b','#64584c','#60554a','#63574b'][i]:['#887968','#8d7e6d','#928272','#8a7a69'][i],wet)),rutColor=mixColor('#6b5c4d','#403a33',wet),puddleColor=mixColor('#655849','#a6aca6',wet);
 const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,z1],[a+x2,y,z1],[b+x2,y,z2],[b+x1,y,z2]],c,alpha)};
 // Draw globally aligned terrain squares once, rather than strips moving with the vehicle.
@@ -970,16 +991,16 @@ const terrainUnit=Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN/1000,terrainCenter=wo
 faces=terrainFaces;
 for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
  const cell=sharedTerrainChunk(ix,iy),corners=[[ix,iy],[ix+1,iy],[ix+1,iy+1],[ix,iy+1]].map(([x,y])=>world.local(WORLD_W*.5+x*24*terrainUnit,WORLD_H*.5+y*24*terrainUnit));
- add(corners.map(p=>[p.x,-.025,p.z]),groundCols[cell.tint]);
+ const surface=geographicWater(WORLD_W*.5+(ix+.5)*24*terrainUnit,WORLD_H*.5+(iy+.5)*24*terrainUnit);add(corners.map(p=>[p.x,-.025,p.z]),surface==='sea'?['#6a9295','#729b9c','#789d9d','#719599'][cell.tint]:groundCols[cell.tint]);
 }
 // Persistent vegetation candidates are shared by every land and air viewpoint.
 const sharedTrees=[];
-if(!water||barge){
+{
  const nearbyEdges=roadNetwork().edges.map(([i,j])=>[world.local(...point(i,WORLD_W,WORLD_H)),world.local(...point(j,WORLD_W,WORLD_H))]).filter(([a,b])=>Math.min(a.x,b.x)<110*range&&Math.max(a.x,b.x)>-110*range&&Math.min(a.z,b.z)<110*range&&Math.max(a.z,b.z)>-110*range);
  for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
   const cell=sharedTerrainChunk(ix,iy);if(!cell.tree)continue;
   const p=world.local(WORLD_W*.5+(ix*24+cell.ox)*terrainUnit,WORLD_H*.5+(iy*24+cell.oy)*terrainUnit);
-  if(Math.hypot(p.x,p.z)>90*range)continue;
+  if(Math.hypot(p.x,p.z)>90*range||geographicWater(...world.global(p.x,p.z))!=='land')continue;
   if(nearbyEdges.some(([a,b])=>{const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(p.x-a.x-u*dx,p.z-a.z-u*dz)<8}))continue;
   if(!air&&Math.abs(p.x-road(p.z))<9)continue;
   sharedTrees.push({p,cell});
