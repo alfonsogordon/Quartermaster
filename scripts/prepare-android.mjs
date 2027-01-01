@@ -35,7 +35,7 @@ if(!xml.includes('DispatchWidget'))xml=xml.replace('</application>',`<receiver a
 await writeFile(manifest,xml);
 const gradle='android/app/build.gradle';
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 6');
+let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,`versionCode ${Number(version.match(/alpha\.(\d+)$/)[1])}`);
  // Keep the established alpha application ID for career and update continuity.
  if(/applicationIdSuffix "\.alpha\d+"/.test(buildGradle))buildGradle=buildGradle.replace(/applicationIdSuffix "\.alpha\d+"/,'applicationIdSuffix ".alpha4"');
  else buildGradle=buildGradle.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".alpha4" }');

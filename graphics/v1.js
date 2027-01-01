@@ -182,12 +182,12 @@ function makeScenery(scene){
   const scrub=new T.InstancedMesh(irregularRock(1,2,8),new T.MeshStandardMaterial({color:0x585c39,roughness:1}),144);
   const hill=new T.InstancedMesh(new T.IcosahedronGeometry(1,2),new T.MeshStandardMaterial({color:0x747668,roughness:1}),32);
   for(const m of [grass,rock,branch,trunk,canopy,hill,scrub]){scene.add(m);m.frustumCulled=false;m.receiveShadow=true;m.castShadow=m!==grass&&m!==rock&&m!==hill;}
-  const grassData=Array.from({length:1000},(_,i)=>({z:r()*100,side:i%2?1:-1,x:3.6+r()*18,s:.4+r()*.96,a:r()*6.28,shade:.72+r()*.45}));
-  const rockData=Array.from({length:160},(_,i)=>({z:r()*90,side:i%2?1:-1,x:3.1+r()*14,s:.025+r()*.13,a:r()*6.28}));
-  const treeData=Array.from({length:32},(_,i)=>({z:r()*112,side:i%2?1:-1,x:9+r()*19,s:.75+r()*1.15,a:r()*6.28,bare:r()<.72}));
-  const set=(m,i,x,y,z,sx,sy,sz,rot=0,tilt=0)=>{dummy.position.set(-x,y,z);dummy.rotation.set(0,rot,tilt);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
+  const grassData=Array.from({length:1000},(_,i)=>({z:r()*140,side:i%2?1:-1,x:3.6+r()*18,s:.4+r()*.96,a:r()*6.28,shade:.72+r()*.45}));
+  const rockData=Array.from({length:160},(_,i)=>({z:r()*140,side:i%2?1:-1,x:3.1+r()*14,s:.025+r()*.13,a:r()*6.28}));
+  const treeData=Array.from({length:32},(_,i)=>({z:r()*180,side:i%2?1:-1,x:9+r()*19,s:.75+r()*1.15,a:r()*6.28,bare:r()<.72}));
+  const set=(m,i,x,y,z,sx,sy,sz,rot=0,tilt=0)=>{dummy.position.set(-x,y,z);dummy.rotation.set(0,rot,tilt);dummy.scale.set(Math.max(sx,.00001),Math.max(sy,.00001),Math.max(sz,.00001));dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
   for(let i=0;i<1000;i++){let q=grassData[i],c=new T.Color().setRGB(q.shade,q.shade*.99,q.shade*.78);grass.setColorAt(i,c)}
-  const scrubData=Array.from({length:144},(_,i)=>({z:r()*110,side:i%2?1:-1,x:5+r()*14,s:.18+r()*.40,a:r()*6.28}));
+  const scrubData=Array.from({length:144},(_,i)=>({z:r()*160,side:i%2?1:-1,x:5+r()*14,s:.18+r()*.40,a:r()*6.28}));
   return {grass,rock,branch,trunk,canopy,hill,scrub,scrubData,grassData,rockData,treeData,set,all:[grass,rock,branch,trunk,canopy,hill,scrub]};
 }
 function updateScenery(e,data){
@@ -195,20 +195,24 @@ function updateScenery(e,data){
   const {grass,rock,branch,trunk,canopy,hill,scrub,scrubData,grassData,rockData,treeData,set}=a;
   for(const m of a.all)m.visible=!water&&!air;
   if(water||air)return;
-  const cycle=(z,n)=>((z-travel)%n+n)%n-25;
-  for(let i=0;i<grassData.length;i++){let q=grassData[i],z=cycle(q.z,100),x=road(z)+q.side*q.x,s=q.s*Math.max(.02,1-damage*1.1);
-    if((preview||stationary)&&Math.abs(z)<11&&q.x<12)s*=.28;
+  // Recycle at the distant back/front limits, not 25m behind the player.
+  // Fade to zero before a wrap; camera orbit cannot expose a teleport.
+  const cycle=(z,n)=>((z-travel+n*.5)%n+n)%n-n*.5;
+  const fade=(z,n)=>{const u=clamp((n*.5-Math.abs(z)-2)/(n*.16),0,1);return u*u*(3-2*u);};
+  const clearance=(z,x,r)=>!(preview||stationary)||x>=12?1:clamp((Math.abs(z)-r+4)/8,0,1);
+  for(let i=0;i<grassData.length;i++){let q=grassData[i],z=cycle(q.z,140),x=road(z)+q.side*q.x,s=q.s*Math.max(.001,1-damage*1.1)*fade(z,140);
+    s*=.28+.72*clearance(z,q.x,11);
     set(grass,i,x,0,z,s,s,s,q.a+Math.sin(data.t*1.9+q.a)*.06)}
-  for(let i=0;i<rockData.length;i++){const q=rockData[i],z=cycle(q.z,90);set(rock,i,road(z)+q.side*q.x,.045*q.s,z,q.s*1.45,q.s*.49,q.s,q.a)}
+  for(let i=0;i<rockData.length;i++){const q=rockData[i],z=cycle(q.z,140),s=q.s*fade(z,140);set(rock,i,road(z)+q.side*q.x,.045*s,z,s*1.45,s*.49,s,q.a)}
   let ci=0;
   for(let i=0;i<treeData.length;i++){
-    const q=treeData[i],z=cycle(q.z,112),x=road(z)+q.side*q.x,sz=q.s,h=(3.60-2.35*damage)*sz,bare=q.bare||damage>(i%9)/9;
+    const q=treeData[i],z=cycle(q.z,180),x=road(z)+q.side*q.x,sz=q.s*fade(z,180),h=(3.60-2.35*damage)*sz,bare=q.bare,leaf=sz*Math.max(0,1-damage*1.25);
     set(trunk,i,x,h*.5,z,sz,h,sz,q.a,.04*Math.sin(i*3));
     for(let j=0;j<3;j++){let k=i*3+j,side=j%2?1:-1,ls=sz*(1.1+j*.32),bend=side*(.45+j*.17);set(branch,k,x+side*.34*sz,h*(.58+j*.118),z+(j-.7)*.13,sz*.65,ls,sz*.65,q.a,bend);}
-    if(!bare&&ci<70){for(let j=0;j<2;j++){set(canopy,ci++,x+(j-.5)*sz,h*.95+j*.40*sz,z+j*.39,sz*1.4,sz*.85,sz*1.2,q.a+j)}}
+    if(!bare&&ci<70){for(let j=0;j<2;j++){set(canopy,ci++,x+(j-.5)*leaf,h*.95+j*.40*leaf,z+j*.39,leaf*1.4,leaf*.85,leaf*1.2,q.a+j)}}
   }
-  canopy.count=ci;for(let i=0;i<scrubData.length;i++){let q=scrubData[i],z=cycle(q.z,110),scale=q.s*Math.max(.02,1-damage*1.15);if((stationary||preview)&&Math.abs(z)<13&&q.x<12)scale*=.04;set(scrub,i,road(z)+q.side*q.x,scale*.35,z,scale*1.3,scale*.65,scale,q.a)}
-  for(let i=0;i<32;i++){const z=cycle(i*11.7,150),side=i%2?1:-1,x=road(z)+side*(40+(i%5)*7);set(hill,i,x,-3.0,z,16+(i%4)*6,4+(i%3)*2,18+(i%3)*9,i*.72)}
+  canopy.count=ci;for(let i=0;i<scrubData.length;i++){let q=scrubData[i],z=cycle(q.z,160),scale=q.s*Math.max(.001,1-damage*1.15)*fade(z,160);scale*=.04+.96*clearance(z,q.x,13);set(scrub,i,road(z)+q.side*q.x,scale*.35,z,scale*1.3,scale*.65,scale,q.a)}
+  for(let i=0;i<32;i++){const z=cycle(i*11.7,240),side=i%2?1:-1,x=road(z)+side*(40+(i%5)*7),v=fade(z,240);set(hill,i,x,-3.0,z,(16+(i%4)*6)*v,(4+(i%3)*2)*v,(18+(i%3)*9)*v,i*.72)}
   grass.material.color.set(weather.season==='Winter'?0x939084:front?0x655b3c:0x626e46);
   for(const m of a.all){m.instanceMatrix.needsUpdate=true;m.material.roughness=1-weather.wetness*(m===rock?.58:.32);}
 }

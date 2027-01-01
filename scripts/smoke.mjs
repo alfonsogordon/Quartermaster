@@ -27,6 +27,20 @@ try {
   await page.locator('button').filter({hasText:'Send'}).first().click();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
   assert.equal(await page.evaluate(()=>window.QMGraphics.mode),'balanced');
+  // Orbit the exact same scene: GPU object detail topology should not depend on camera yaw.
+  const orbit=await page.evaluate(()=>{
+    const original=camera.yaw,{w,h,d}=mapSize(),a=selected(),counts=[];
+    for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5,0]){
+      camera.yaw=yaw;drawFollow(w,h,d,a);counts.push(window.QMGraphics.stats.triangles);
+    }
+    camera.yaw=original;
+    return {counts,failed:window.QMGraphics.stats.failed,stableId:scenerySeed(12,1,473)===scenerySeed(12,1,473),spacing:sceneryZ(13,SCENERY_SPACING,100)-sceneryZ(12,SCENERY_SPACING,100)};
+  });
+  assert.equal(orbit.failed,false);assert(orbit.stableId);assert.equal(orbit.spacing,23);
+  assert(orbit.counts.every(n=>n>0));
+  assert((Math.max(...orbit.counts)-Math.min(...orbit.counts))/Math.max(...orbit.counts)<.08,JSON.stringify(orbit));
+  console.log('Passed: full camera orbit, stable scenery slots, consistent GPU topology.',orbit.counts);
+
   const weatherCheck=await page.evaluate(()=>{const original=s.worldStarted,originalAt=selected().at,rainSlot=Array.from({length:100},(_,i)=>i).find(i=>weatherAt(i)==='Rain');s.worldStarted=now()-rainSlot*WEATHER_PERIOD-WEATHER_TRANSITION-1000;const outpost=visiblePlaces().find(x=>x.p.kind==='outpost');const damage=outpost?frontDamage(point(outpost.i,WORLD_W,WORLD_H)):0;return {rain:worldConditions().rain,damage,original};});
   assert.equal(weatherCheck.rain,1);
   await page.waitForFunction(()=>window.QMGraphics.stats.rainParticles>0);
@@ -52,7 +66,7 @@ try {
   assert.equal(await page.locator('#devUnlock').innerText(),'THE SUPPLY CORPS');
   assert.match(await page.locator('#apkDownload').getAttribute('href'),/TheSupplyCorps-alpha\.apk$/);
   assert.equal(await page.evaluate(()=>KEY),'quartermaster-career-v05');
-  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 6/);
+  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 7/);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'v1-dispatch.png'});
   console.log('Passed: new job, GPU rendering, quality cycling, classic fallback, map, reload/save.');

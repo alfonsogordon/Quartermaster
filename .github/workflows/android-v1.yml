@@ -96,7 +96,9 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee apk-signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
-          grep -q "versionCode='6'" apk-package.txt
+          grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+          EXPECTED_CODE="$(node -p 'require("./package.json").version.split(".").at(-1)')"
+          grep -q "versionCode='$EXPECTED_CODE'" apk-package.txt
           cp "$APK" dist/TheSupplyCorps-alpha.apk
           node -e 'const fs=require("fs"); fs.writeFileSync("dist/version.json",JSON.stringify({version:require("./package.json").version,persistentSigning:process.env.QM_PERSISTENT==="true",commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
