@@ -1,47 +1,26 @@
-# Quartermaster V1 — Cinematic renderer alpha 4
+# Quartermaster V1 Alpha 5
+Development branch only. Alpha 4 cuboid models and career key retained.
 
-Development build; main is unchanged. All current 3D views use the new GPU renderer,
-including idle staff, location inspections and the existing road, rail, water and
-air transport meshes. The strategic map remains the original illustrated map.
+- Depth-tested world-space rain and ground splash particles in Cinematic/High; Classic remains the original fallback.
+- Prefiltered sky reflection on wet mud, terrain, vehicles, clothing, roofs and scenery. Screen-space reflections are not used.
+- Continuous battlefield damage from nearest moving front marker, with thinned grass, broken trees, crater rims, muddy pools, trench-like earthworks and wire. The terrain remains a stylised surface mesh (earthworks are not navigable trenches).
+- Android 2x2 dispatch widget: active-job selection, approximate four-frame illustrated animation, progress snapshot, countdown and tap-to-follow. The OS controls refresh; pending job completion and rewards still reconcile when the game resumes. No persistent background WebGL or foreground service.
+- APK link, current version, update check and changelog in Career → Settings.
 
-## Alpha 4 changes
-- Original web version cuboid character style: square heads, flat caps, rectangular torso, arms, and legs. Walking limbs swing from fixed joints; idle and rider poses preserve articulation.
-- Alpha 3 terrain, weather, lighting and graphics engine unchanged.
-- Grittier earth, damp mud, worn fabric and materials, muted colours and grey skies.
-- Expanded era-inspired staff names, six skin-tone palettes, stable appearance by name and varied recruitment.
-- Procedural terrain material, subtle surface relief, wet road roughness, real-time shadows,
-  atmospheric clouds, distance haze, vegetation, rolling hills, rain and snow.
-- Cinematic, High and Classic graphics modes. Classic fallback retains the original renderer.
-- Career simulation and existing save schema untouched.
-
-The current artwork is still stylised procedural geometry, not a complete professionally
-modelled or photorealistic asset pass. Android-device frame rate is not yet benchmarked.
-
-## Test and build
-```sh
+## Build
 npm ci
 npm test
 npm run build
-npx playwright install chromium
 npm run test:browser
-```
-The dev branch pushes trigger the GitHub Actions Android workflow.
-Download the Quartermaster-V1-Android-alpha artifact and unzip app-debug.apk.
-
-**Alpha 4 uses the debug package suffix .alpha4**, so it can install next to earlier alpha builds
-without overwriting the existing app or career. It has separate saves. Do not uninstall
-Alpha 1 if you wish to preserve its career. Release signing and transferable save backups
-remain release milestones.
-
-Local Android Studio project setup:
-```sh
-npm ci
 npm run android:prepare
-npm run android:open
-```
-Use JDK 21 and SDK 35.
+cd android && ./gradlew assembleDebug
 
-## Next art pass
-Create or source properly licensed, detailed period-correct model assets, textured uniforms,
-vehicles, buildings and terrain. Use the current unified world renderer and retain the
-simulation, routing and save system.
+## Signing and updates
+Alpha 5 retains applicationId com.alfonsogordon.quartermaster.alpha4, versionCode 5.
+Android requires the same signing certificate as the installed APK. Alpha 4 used a temporary CI debug key. An exact copy of that key is needed to upgrade Alpha 4 directly; an APK does not contain its private key.
+
+Set repository Actions secrets QM_ALPHA_KEYSTORE_BASE64, QM_ALPHA_KEYSTORE_PASSWORD, QM_ALPHA_KEY_ALIAS, QM_ALPHA_KEY_PASSWORD using a backed-up, dedicated alpha keystore. For the old debug keystore the usual alias is androiddebugkey; use its actual password. Never commit a keystore or password. A new key requires one reinstall; thereafter keep the same key and increment versionCode. Without secrets CI creates an explicitly temporary debug-signed artifact; do not claim install-over compatibility. Back up saves before uninstalling.
+
+## Publishing
+The workflow builds web and APK artifacts and verifies APK package and signature. The existing Pages site is not reconfigured automatically. To publish, configure repository Settings → Pages → Source: GitHub Actions, then manually run Quartermaster V1 Android with publish enabled from development/v1-graphics-android. It copies the main branch root into the Pages artifact unchanged and adds /alpha/ with the built web version, APK and version.json. Future main changes need a Pages rebuild (this intentionally does not modify main).
+URL after successful deployment: https://alfonsogordon.github.io/Quartermaster/alpha/

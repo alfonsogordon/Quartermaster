@@ -12,7 +12,7 @@ let browser;
 try {
   browser=await chromium.launch({headless:true,executablePath:process.env.QM_CHROMIUM||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
   const page=await browser.newPage({viewport:{width:430,height:850},deviceScaleFactor:1});
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/shader|WebGLProgram/i.test(m.text()))errors.push(m.text())});
   await page.goto('http://127.0.0.1:'+http.address().port);
   await page.getByRole('button',{name:'Skip',exact:true}).click();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
@@ -27,6 +27,11 @@ try {
   await page.locator('button').filter({hasText:'Send'}).first().click();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
   assert.equal(await page.evaluate(()=>window.QMGraphics.mode),'balanced');
+  const weatherCheck=await page.evaluate(()=>{const original=s.worldStarted,originalAt=selected().at,rainSlot=Array.from({length:100},(_,i)=>i).find(i=>weatherAt(i)==='Rain');s.worldStarted=now()-rainSlot*WEATHER_PERIOD-WEATHER_TRANSITION-1000;const outpost=visiblePlaces().find(x=>x.p.kind==='outpost');const damage=outpost?frontDamage(point(outpost.i,WORLD_W,WORLD_H)):0;return {rain:worldConditions().rain,damage,original};});
+  assert.equal(weatherCheck.rain,1);
+  await page.waitForFunction(()=>window.QMGraphics.stats.rainParticles>0);
+  assert(weatherCheck.damage>=0);
+  await page.evaluate(original=>s.worldStarted=original,weatherCheck.original);
   await page.locator('#v1Graphics').click();
   await page.waitForFunction(()=>window.QMGraphics?.mode==='high'&&window.QMGraphics.active);
   await page.locator('#v1Graphics').click();
@@ -40,6 +45,10 @@ try {
   await page.reload();
   await page.waitForFunction(()=>window.QMGraphics?.active===true);
   assert.match(await page.locator('body').innerText(),/1 in transit/);
+  await page.locator('[data-tab="career"]').click();
+  await page.locator('#aboutDownloads').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#apkDownload').count(),1);
+  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 5/);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'v1-dispatch.png'});
   console.log('Passed: new job, GPU rendering, quality cycling, classic fallback, map, reload/save.');

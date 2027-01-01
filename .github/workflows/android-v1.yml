@@ -1,10 +1,18 @@
 name: Quartermaster V1 Android
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Deploy combined stable main + alpha subdirectory (requires Pages source GitHub Actions)
+        type: boolean
+        default: false
   push:
     branches: [development/v1-graphics-android]
 permissions:
   contents: read
+concurrency:
+  group: quartermaster-alpha
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,13 +34,53 @@ jobs:
             sdkmanager --sdk_root="$SDK_ROOT" 'platforms;android-35' 'build-tools;35.0.0'
           fi
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          test -f "$SDK_ROOT/platforms/android-35/android.jar"
-          test -x "$SDK_ROOT/build-tools/35.0.0/aapt2"
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: node scripts/prepare-android.mjs
+      - name: Restore persistent signing key if configured
+        env:
+          KEY: ${{ secrets.QM_ALPHA_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.QM_ALPHA_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.QM_ALPHA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.QM_ALPHA_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEY" && -n "$PASSWORD" ]]; then
+            umask 077
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/qm-alpha.keystore"
+            {
+              echo "QM_SIGNING_FILE=$RUNNER_TEMP/qm-alpha.keystore"
+              echo "QM_SIGNING_PASSWORD=$PASSWORD"
+              echo "QM_SIGNING_ALIAS=${ALIAS:-androiddebugkey}"
+              echo "QM_SIGNING_KEY_PASSWORD=${KEY_PASSWORD:-$PASSWORD}"
+              echo "QM_PERSISTENT=true"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::Persistent key not configured. APK is a one-off debug build; do not assume upgrade compatibility."
+            echo "QM_PERSISTENT=false" >> "$GITHUB_ENV"
+          fi
+      - name: Assemble installable APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Verify APK signature and package
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee apk-signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -1 | tee apk-package.txt
+          grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
+          grep -q "versionCode='5'" apk-package.txt
+          cp "$APK" dist/Quartermaster-alpha.apk
+          node -e 'const fs=require("fs"); fs.writeFileSync("dist/version.json",JSON.stringify({version:require("./package.json").version,persistentSigning:process.env.QM_PERSISTENT==="true",commit:process.env.GITHUB_SHA}))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Quartermaster-V1-Android-alpha
+          path: |
+            dist/Quartermaster-alpha.apk
+            apk-signature.txt
+            apk-package.txt
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Quartermaster-V1-Web
@@ -41,12 +89,32 @@ jobs:
         with:
           name: Quartermaster-V1-Preview
           path: v1-dispatch.png
-      - run: node scripts/prepare-android.mjs
-      - name: Assemble installable debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+      - name: Compose Pages without changing main
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          git fetch --depth=1 origin main
+          mkdir -p pages
+          git archive FETCH_HEAD | tar -x -C pages
+          rm -rf pages/.github
+          mkdir -p pages/alpha
+          cp -a dist/. pages/alpha/
+          touch pages/.nojekyll
+          test -f pages/index.html
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         with:
-          name: Quartermaster-V1-Android-alpha
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          path: pages
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy alpha alongside unchanged main snapshot
+        id: deployment
+        uses: actions/deploy-pages@v4

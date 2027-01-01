@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, cp } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 const cap=(...args)=>execFileSync(process.execPath,['node_modules/@capacitor/cli/bin/capacitor',...args],{stdio:'inherit'});
 if (!existsSync('android/gradlew')) cap('add','android');
@@ -25,33 +25,37 @@ if(!style.includes('windowSplashScreenAnimatedIcon')){
   style=style.replace('<item name="android:background">@drawable/splash</item>','<item name="windowSplashScreenBackground">#202F25</item>\n        <item name="windowSplashScreenAnimatedIcon">@drawable/qm_icon</item>\n        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>');
 }
 await writeFile(styles,style);
-await writeFile(dir+'/java/com/alfonsogordon/quartermaster/MainActivity.java',`package com.alfonsogordon.quartermaster;
-import android.os.Bundle;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
-import com.getcapacitor.BridgeActivity;
-public class MainActivity extends BridgeActivity {
-    @Override public void onCreate(Bundle state) { super.onCreate(state); immersive(); }
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused); if (focused) immersive();
-    }
-    private void immersive() {
-        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        controller.hide(WindowInsetsCompat.Type.systemBars());
-    }
-}
-`);
+await cp('native/android/java',dir+'/java',{recursive:true});
+await cp('native/android/res',dir+'/res',{recursive:true});
+xml=await readFile(manifest,'utf8');
+if(!xml.includes('DispatchWidget'))xml=xml.replace('</application>',`<receiver android:name=".DispatchWidget" android:exported="false">
+    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+    <meta-data android:name="android.appwidget.provider" android:resource="@xml/dispatch_widget_info"/>
+    </receiver></application>`);
+await writeFile(manifest,xml);
 const gradle='android/app/build.gradle';
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 4');
+let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 5');
  // A separate alpha test APK can coexist with the original debug-signed APK; no career is overwritten.
  if(/applicationIdSuffix "\.alpha\d+"/.test(buildGradle))buildGradle=buildGradle.replace(/applicationIdSuffix "\.alpha\d+"/,'applicationIdSuffix ".alpha4"');
  else buildGradle=buildGradle.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".alpha4" }');
+ if(!buildGradle.includes('QM_SIGNING_FILE'))buildGradle=buildGradle.replace('buildTypes {',`signingConfigs {
+        qmAlpha {
+            if (System.getenv("QM_SIGNING_FILE")) {
+                storeFile file(System.getenv("QM_SIGNING_FILE"))
+                storePassword System.getenv("QM_SIGNING_PASSWORD")
+                keyAlias System.getenv("QM_SIGNING_ALIAS") ?: "androiddebugkey"
+                keyPassword System.getenv("QM_SIGNING_KEY_PASSWORD") ?: System.getenv("QM_SIGNING_PASSWORD")
+            }
+        }
+    }
+    buildTypes {`).replace('debug { applicationIdSuffix ".alpha4" }',`debug {
+            applicationIdSuffix ".alpha4"
+            if (System.getenv("QM_SIGNING_FILE")) signingConfig signingConfigs.qmAlpha
+        }`);
  await writeFile(gradle,buildGradle);
  const strings=dir+'/res/values/strings.xml';
  let stringXml=await readFile(strings,'utf8');
- stringXml=stringXml.replace(/(<string name="app_name">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 4$2').replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 4$2');
+ stringXml=stringXml.replace(/(<string name="app_name">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 5$2').replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 5$2');
  await writeFile(strings,stringXml);
 console.log('Quartermaster Android wrapper prepared, assets packaged offline.');
