@@ -683,6 +683,19 @@ function worldWaterGeography(){
  for(let a=0;a<ports.length;a++)for(let b=a+1;b<ports.length;b++)append(ports[a].i,ports[b].i,'sea');
  return waterGeographyMemo=segments;
 }
+// Clip shared infrastructure to the visible world window before projecting it.
+function localInfrastructure(world,radius){
+ const result=[],scale=world.scale,pad=radius/scale,ref=world.ref;
+ const append=(a,b,kind)=>{if(Math.min(a[0],b[0])>ref[0]+pad||Math.max(a[0],b[0])<ref[0]-pad||Math.min(a[1],b[1])>ref[1]+pad||Math.max(a[1],b[1])<ref[1]-pad)return;
+ const p=world.local(...a),q=world.local(...b),dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz);if(len<.001)return;
+ const u=clamp(-(p.x*dx+p.z*dz)/(len*len),0,1);if(Math.hypot(p.x+u*dx,p.z+u*dz)>radius)return;
+ const lo=Math.max(0,u-radius/len),hi=Math.min(1,u+radius/len);
+ result.push({kind,a:{x:p.x+dx*lo,z:p.z+dz*lo},b:{x:p.x+dx*hi,z:p.z+dz*hi}});
+ };
+ for(const [i,j] of roadNetwork().edges){let a=curve(i,j,0,WORLD_W,WORLD_H);for(let n=1;n<=24;n++){const b=curve(i,j,n/24,WORLD_W,WORLD_H);append(a,b,'road');a=b}}
+ for(const e of worldWaterGeography())if(e.kind==='canal')append(e.a,e.b,'canal');
+ return result;
+}
 function geographicWater(x,y){
  const scale=MAP_WORLD_SPAN*1000/Math.min(WORLD_W,WORLD_H);
  let sea=false;
@@ -986,6 +999,7 @@ const rearCols=['#788664','#80906b','#74815f','#87936f'],mudCols=['#77705e','#79
 const groundCols=ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
 const roadCols=(ww1?['#8a7b67','#8e7f6b','#887965','#8c7d69']:['#a28f78','#a8957e','#ad9980','#a5927a']).map((c,i)=>mixColor(c,ww1?['#62564b','#64584c','#60554a','#63574b'][i]:['#887968','#8d7e6d','#928272','#8a7a69'][i],wet)),rutColor=mixColor('#6b5c4d','#403a33',wet),puddleColor=mixColor('#655849','#a6aca6',wet);
 const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,z1],[a+x2,y,z1],[b+x2,y,z2],[b+x1,y,z2]],c,alpha)};
+const infrastructure=localInfrastructure(world,100*range);
 // Draw globally aligned terrain squares once, rather than strips moving with the vehicle.
 const terrainUnit=Math.min(WORLD_W,WORLD_H)/MAP_WORLD_SPAN/1000,terrainCenter=worldTerrainCell(...world.ref),terrainRadius=Math.ceil(90*range/24);
 faces=terrainFaces;
@@ -999,6 +1013,14 @@ for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy+
   for(let v=3;v<22;v+=2.5){const row=[[3,v],[21,v],[21,v+.25],[3,v+.25]].map(([u,w])=>patch(u,w));add(row.map(p=>[p.x,-.016,p.z]),'#75694e',.55);}
  }
 
+}
+// The same road and canal geometry is visible from every transport.
+faces=roadFaces;
+for(const {a,b,kind} of infrastructure){
+ const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
+ const strip=(offset,width,y,color)=>{const p=offset-width/2,q=offset+width/2;add([[a.x+nx*p,y,a.z+nz*p],[a.x+nx*q,y,a.z+nz*q],[b.x+nx*q,y,b.z+nz*q],[b.x+nx*p,y,b.z+nz*p]],color)};
+ if(kind==='canal'){strip(0,8.8,.003,'#729b9c');strip(-5.8,2,.006,'#a99b80');strip(5.8,2,.006,'#a99b80')}
+ else{strip(0,7.3,.005,'#796f5d');strip(0,5.3,.009,roadCols[0])}
 }
 // Persistent vegetation candidates are shared by every land and air viewpoint.
 const sharedTrees=[];
