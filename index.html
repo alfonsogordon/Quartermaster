@@ -1280,21 +1280,16 @@ if(ww1&&!rail){const period=85,phase=(motionTime+sceneA*13+sceneB*7)%period,z=94
 
 
 }else if(air){for(let i=0;i<8;i++){let z=((i*20-travel*.45+100000)%110)-50,x=(i%2?1:-1)*(7+i%3*4);for(let k=0;k<3;k++)add([[x+k*1.1,1.6,z],[x+k*1.1+2,1.6,z],[x+k*1.1+2,2.8,z],[x+k*1.1,2.8,z]],'#e3e4cb',.40)}}else{for(let i=0;i<8;i++){let z=((i*16-travel+100000)%100)-50;add([[-12,.04,z],[-4,.04,z],[-4,.04,z+.18],[-12,.04,z+.18]],'#d1dcd0',.5);add([[4,.04,z+4],[12,.04,z+4],[12,.04,z+4.2],[4,.04,z+4.2]],'#d1dcd0',.5)}}
-// Battlefield dressing is seeded by world tile and increases towards the moving front.
-if(ww1&&damage>.08){for(let n=slot0-Math.ceil(24*range);n<=slot0+Math.ceil(24*range);n++){const q=rand((n+100000)*4973+sceneA*73+sceneB*29);if(q()>damage)continue;const z=n*segment-travel+q()*2,side=q()<.5?-1:1,x=road(z)+side*((water?(barge?7:32):6)+q()*15),rx=.65+q()*1.5,rz=.65+q()*1.7,fade=sceneryFade(z,53*range,70*range);if(fade<.004)continue;sceneryScope=[x,z,fade];
-   // Dark water basin and raised, broken crater rim; kept clear of the travel lane.
-   const ring=(r,h)=>Array.from({length:10},(_,i)=>[x+Math.cos(i*Math.PI/5)*rx*r,h,z+Math.sin(i*Math.PI/5)*rz*r]);
-   const outer=ring(1.15,.015),lip=ring(.88,.18),inner=ring(.64,.028);
-   for(let i=0;i<10;i++){let k=(i+1)%10;add([outer[i],outer[k],lip[k],lip[i]],'#655744');add([lip[i],lip[k],inner[k],inner[i]],'#4b4034');}
-   add(inner,wet>.15?'#697976':'#443a2d');
-   if(damage>.5&&n%5===0){const tx=road(z)+side*(water?(barge?12:37):11);
-     for(let k=0;k<5;k++){const zz=z+k*1.35,xx=tx+Math.sin(k*1.4)*.45;box(xx-side*.8,.15,zz,.45,.30,1.45,['#70614b','#463d2e','#584e3e']);box(xx+side*.8,.15,zz,.45,.30,1.45,['#70614b','#463d2e','#584e3e']);add([[xx-.58,.031,zz-.7],[xx+.58,.031,zz-.7],[xx+.58,.031,zz+.7],[xx-.58,.031,zz+.7]],'#3c342b');
-       const wx=tx+side*2.2;box(wx,.38,zz,.065,.76,.065,['#675a45','#403a30','#50483a']);for(const h of [.28,.56])add([[wx,h,zz],[wx,h+.024,zz],[wx,h+.024,zz+1.35],[wx,h,zz+1.35]],'#47453e');}
-     if(n%10===0){ruin(tx+side*5,z+4);brokenTree(tx+side*3,z+1,2.7,n*31);smoke(tx+side*7,z+6,2.5);}
-   }
-   sceneryScope=null;
-}}
-
+// Battlefield features are anchored to the same 24 metre grid as farmland.
+if(ww1)for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
+ const cell=sharedTerrainChunk(ix,iy),q=rand(cell.seed^0x573a21),g=[WORLD_W*.5+(ix*24+cell.ox)*terrainUnit,WORLD_H*.5+(iy*24+cell.oy)*terrainUnit],p=world.local(...g),severity=frontDamage(g,frameTime);
+ if(Math.hypot(p.x,p.z)>85*range||severity<.08||q()>severity||geographicWater(...g)!=='land')continue;
+ if(infrastructure.some(({a,b})=>{const dx=b.x-a.x,dz=b.z-a.z,u=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(p.x-a.x-u*dx,p.z-a.z-u*dz)<8}))continue;
+ const rx=.8+q()*2,rz=.8+q()*2,ring=(r,h)=>Array.from({length:10},(_,i)=>{const t=i*Math.PI/5,k=world.local(g[0]+Math.cos(t)*rx*r*terrainUnit,g[1]+Math.sin(t)*rz*r*terrainUnit);return[k.x,h,k.z]});
+ const outer=ring(1.15,.015),lip=ring(.88,.18),inner=ring(.64,.028);
+ for(let i=0;i<10;i++){const k=(i+1)%10;add([outer[i],outer[k],lip[k],lip[i]],'#655744');add([lip[i],lip[k],inner[k],inner[i]],'#4b4034')}add(inner,wet>.15?'#697976':'#443a2d');
+ if(severity>.5&&cell.seed%5===0){for(let k=0;k<6;k++){const t=world.local(g[0]+(5+Math.sin(k*1.4)*.6)*terrainUnit,g[1]+k*1.5*terrainUnit);box(t.x,.12,t.z,1.8,.24,1.8,['#70614b','#463d2e','#584e3e']);box(t.x,.26,t.z,1.1,.025,1.5,['#40372c','#40372c','#40372c'])}if(cell.seed%10===0){const t=world.local(g[0]+9*terrainUnit,g[1]+4*terrainUnit);ruin(t.x,t.z);brokenTree(p.x,p.z,2.7,cell.seed)}}
+}
 // Stable scenery clusters. Keep structures clear of the travel corridor.
 for(let n=slot0-Math.ceil(18*range);n<=slot0+Math.ceil(18*range);n++){
  const z=n*segment-travel,r=rand((n+100000)*9719+sceneA*19+sceneB*83);
