@@ -934,7 +934,19 @@ for(let n=slot0-30;n<=slot0+30;n++){
  }
  if(rail||railSight){const centers=rail?[0]:[-11];for(const x of centers){if(!rail){faces=roadFaces;band(z1,z2,x-1.25,x+1.25,.012,'#74776d')}faces=detailFaces;for(let i=0;i<3;i++)band(z1+i,z1+i+.16,x-.86,x+.86,.024,'#554b3e');faces=trackFaces;for(const off of [-.55,.55])band(z1,z2,x+off-.048,x+off+.048,.045,'#aaa99a')}}
 }
-if(barge){for(let n=slot0-30;n<=slot0+30;n++){const z1=n*segment-travel,z2=(n+1)*segment-travel;faces=roadFaces;band(z1,z2,-35,-4.4,-.005,'#7e7762');band(z1,z2,4.4,35,-.005,'#7e7762');faces=vergeFaces;band(z1,z2,-4.6,-4.2,.01,'#8c8171');band(z1,z2,4.2,4.6,.01,'#8c8171')}}
+// World anchored landscape strips, shared by both renderers.
+for(let n=slot0-30;n<=slot0+30;n++){
+ const z1=n*segment-travel,z2=z1+segment,r=rand((n+100000)*1879+sceneA*37+sceneB*53);
+ faces=terrainFaces;
+ if(barge){for(const side of [-1,1]){const a=side<0?-36:4.4,b=side<0?-4.4:36;band(z1,z2,a,b,-.005,['#788361','#858b68','#707c59'][Math.floor(r()*3)]);}}
+ if(air){for(const side of [-1,1])for(let k=0;k<3;k++){const x=side*(5+k*10),a=Math.min(x,x+side*9),b=Math.max(x,x+side*9);band(z1,z2,a,b,.002,['#87966c','#a49b70','#77895f','#b0a77e'][Math.floor(rand((Math.floor(n/6)+100000)*331+k*71+side*17)()*4)]);}}
+ faces=vergeFaces;
+ if(barge){for(const side of [-1,1]){let x=side*4.4;band(z1,z2,x-.24,x+.24,.012,'#a19a83');band(z1,z2,side<0?-7.1:5.1,side<0?-5.1:7.1,.016,'#b1a18a');}}
+ if(!water&&!air&&!rail){for(const side of [-1,1]){let x=side*4.0;band(z1,z2,x-.22,x+.22,.025,'#5d6852');}}
+ if(rail){for(const side of [-1,1]){let x=side*2.15;band(z1,z2,x-.32,x+.32,.014,'#8a8979');}}
+ faces=detailFaces;
+ if(water){for(let k=0;k<3;k++){let x=(r()-.5)*(barge?7.4:54),z=z1+r()*2.4,shift=Math.sin(t*1.4+n+k)*.35;band(z,z+.06,x+shift,x+shift+.5+r()*1.5,.035,'#c0d5cb',.30);}}
+}
 // Project a stable texture into the world, including near-plane clipping. The texture
 // is generated only once and composed between the opaque surface and surface details.
 function materialPatch(tc,z1,z2,x1,x2,opacity){const tex=groundTexture(),N=tex.width,coords=[[road(z1)+x1,.028,z1,0,0],[road(z1)+x2,.028,z1,N,0],[road(z2)+x2,.028,z2,N,N],[road(z2)+x1,.028,z2,0,N]].map(p=>[...cameraPoint(p),p[3],p[4]]);for(const tri of [[0,1,2],[0,2,3]]){const q=[];const base=tri.map(i=>coords[i]);for(let i=0;i<3;i++){const a=base[i],b=base[(i+1)%3],inA=a[2]>=near+.12,inB=b[2]>=near+.12;if(inA)q.push(a);if(inA!==inB){const f=(near+.12-a[2])/(b[2]-a[2]);q.push(a.map((v,k)=>v+(b[k]-v)*f))}}if(q.length<3)continue;for(let k=1;k<q.length-1;k++){const a=q[0],b=q[k],c=q[k+1],A=screen(a),B=screen(b),C=screen(c);if([A,B,C].every(p=>p[0]<0)||[A,B,C].every(p=>p[0]>w)||[A,B,C].every(p=>p[1]<0)||[A,B,C].every(p=>p[1]>h))continue;const du=b[3]-a[3],dv=b[4]-a[4],eu=c[3]-a[3],ev=c[4]-a[4],det=du*ev-dv*eu;if(Math.abs(det)<.01)continue;const m=(B[0]-A[0])*ev/det-(C[0]-A[0])*dv/det,n=(B[1]-A[1])*ev/det-(C[1]-A[1])*dv/det,o=(C[0]-A[0])*du/det-(B[0]-A[0])*eu/det,p=(C[1]-A[1])*du/det-(B[1]-A[1])*eu/det;tc.save();tc.beginPath();tc.moveTo(...A);tc.lineTo(...B);tc.lineTo(...C);tc.closePath();tc.clip();tc.globalAlpha=opacity;tc.transform(m,n,o,p,A[0]-m*a[3]-o*a[4],A[1]-n*a[3]-p*a[4]);tc.drawImage(tex,0,0);tc.restore()}}}
@@ -1104,6 +1116,16 @@ const groupPeriod=front?105:PLACES[j.to].kind==='clinic'?115:165,groupTime=motio
 if(stationary||total*(1-progress)<90)drawSite(j.to,destinationZ);
 if(!stationary&&total*progress<90&&Math.abs(destinationZ-departureZ)>15)drawSite(j.from,departureZ);for(const [i,z] of sharedSites)drawSite(i,z);
 }else if(air){for(let i=0;i<8;i++){let z=((i*20-travel*.45+100000)%110)-50,x=(i%2?1:-1)*(7+i%3*4);for(let k=0;k<3;k++)add([[x+k*1.1,1.6,z],[x+k*1.1+2,1.6,z],[x+k*1.1+2,2.8,z],[x+k*1.1,2.8,z]],'#e3e4cb',.40)}}else{for(let i=0;i<8;i++){let z=((i*16-travel+100000)%100)-50;add([[-12,.04,z],[-4,.04,z],[-4,.04,z+.18],[-12,.04,z+.18]],'#d1dcd0',.5);add([[4,.04,z+4],[12,.04,z+4],[12,.04,z+4.2],[4,.04,z+4.2]],'#d1dcd0',.5)}}
+// Stable scenery clusters. Keep structures clear of the travel corridor.
+for(let n=slot0-18;n<=slot0+18;n++){
+ const z=n*segment-travel,r=rand((n+100000)*9719+sceneA*19+sceneB*83);
+ if(barge){for(const side of [-1,1]){let x=road(z)+side*(4.7+r()*.25);grass(x,z,n*31+side);if(n%3===0)bush(x+side*3,z,.55+r()*.35,r()*6);if(n%7===0)tree3(x+side*5,z,3+r()*2,n*17+side);if(n%5===0)box(x,.36,z,.17,.72,.17,['#8c7960','#65543f','#a28e70']);}
+ if(n%19===0){let x=road(z)+9;box(x,.65,z,3,1.3,4,['#a99b83','#786e5b','#8c806c']);box(x,1.4,z,3.4,.22,4.4,['#827969','#625b4e','#978a76']);}}
+ else if(water){if(n%13===0){let side=n%2?1:-1,x=side*(23+r()*6);box(x,.25,z,9,.5,8,['#9c9a80','#747960','#878b70']);tree3(x,z,3.5,n*19);}}
+ else if(air){if(n%5===0){for(const side of [-1,1]){let x=side*(9+r()*15);tree3(x,z,3+r()*2,n*23+side);if(n%10===0)box(x+side*4,.8,z,3,1.6,3,['#c0ae91','#8c7964','#a8997e']);}}}
+ else if(rail){if(n%6===0){let x=road(z)+3.2;post(x,z);box(x,.42,z,.38,.84,.38,['#9a927b','#676456','#817b68']);}}
+ else if(n%4===0){for(const side of [-1,1]){let x=road(z)+side*5;box(x,.45,z,.12,.9,.12,['#a08c6c','#71634e','#88765c']);box(x,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}
+}
 if(railSight){const z=ambientTrainZ(motionTime,sceneA,sceneB);if(z!==null)freight(z)}
 const dest=PLACES[j.to],locZ=destinationZ;
 if((air||water)&&(stationary||total*(1-progress)<44))drawSite(j.to,locZ);
