@@ -224,7 +224,7 @@ function makeRain(scene){
     const attr=new T.BufferAttribute(p,3).setUsage(T.DynamicDrawUsage);g.setAttribute('position',attr);g.setDrawRange(0,0);
     const m=new T.LineBasicMaterial({color,transparent:true,opacity:0,depthTest:true,depthWrite:false});
     const mesh=new T.LineSegments(g,m);mesh.frustumCulled=false;mesh.renderOrder=7;scene.add(mesh);return {g,p,attr,m,mesh};};
-  return {seeds,rain:line(max,0xc4d0d1),splash:line(splashMax*3,0xaebdc0),max,splashMax};
+  return {seeds,impacts:[],rain:line(max,0xc4d0d1),splash:line(splashMax*3,0xaebdc0),max,splashMax};
 }
 function updateRain(e,data){
   const {rain,splash,seeds,max,splashMax}=e.rain, intensity=clamp(data.weather.rain||0,0,1),t=data.t,
@@ -236,7 +236,11 @@ function updateRain(e,data){
     rain.p[j]=x;rain.p[j+1]=y;rain.p[j+2]=z;rain.p[j+3]=x-wind*len;rain.p[j+4]=y+len;rain.p[j+5]=z+.045;}
   rain.attr.needsUpdate=true;
   const sn=data.air||data.water?0:Math.floor(splashMax*intensity),p=splash.p;
-  for(let i=0;i<sn;i++){const [a,b,c,d]=seeds[i],phase=(t*2.8+c)%1,z=data.focus[2]+(b-.35)*34,x=-data.road(z)+(a-.5)*13,y=.045,rad=.02+phase*.15;
+  if(!sn)e.rain.impacts.length=0;
+  for(let i=0;i<sn;i++){const [a,b,c,d]=seeds[i],clock=t*2.8+c,cycle=Math.floor(clock),phase=clock-cycle;
+    let impact=e.rain.impacts[i];
+    if(!impact||impact.cycle!==cycle){const z=data.focus[2]+(b-.35)*34;impact={cycle,z,x:-data.road(z)+(a-.5)*13};e.rain.impacts[i]=impact;}
+    const {x,z}=impact,y=.045,rad=.02+phase*.15;
     for(let k=0;k<3;k++){const theta=d*6.28+k*2.094,j=(i*3+k)*6;p[j]=x;p[j+1]=y;p[j+2]=z;p[j+3]=x+Math.cos(theta)*rad;p[j+4]=y+Math.sin(phase*Math.PI)*.12;p[j+5]=z+Math.sin(theta)*rad;}}
   splash.g.setDrawRange(0,sn*6);splash.attr.needsUpdate=true;splash.m.opacity=.22*intensity;
   e.rainCount=count;
