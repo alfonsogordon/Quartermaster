@@ -518,7 +518,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 function restartCareer(){careerScope='company';expandedStaffRecord=null;quickFleetExpanded=false;try{const disk=JSON.parse(localStorage.getItem(KEY)||'null');if(validSave(disk))saveRevision=Math.max(saveRevision,disk.revision||0)}catch{}s=fresh();savedSnapshot='';pendingReport=null;follow=true;sitePreview=null;resetMap();drawerOpen=true;mode='jobs';resetCamera();save();openTab('dispatch');guideIndex=0;guidePage()}
 function requestRestart(){modal('↻','RESET CAREER','Start a new career?','Reset this device’s funds, staff, deliveries and upgrades to the beginning of 1914. Your appearance setting stays the same. This cannot be undone.','Restart career','Keep current career',restartCareer)}
 // Low-poly regional diorama. The terrain is cached; only travelling markers animate.
-const canvas=$('map'),ctx=canvas.getContext('2d'),bg=document.createElement('canvas'),bc=bg.getContext('2d'),mapInk=document.createElement('canvas'),inkCtx=mapInk.getContext('2d');let mapInkKey='',lastMapFitKey='';let bw=0,bh=0,lastTier=-1,lastFrame=0,lastNetwork="";
+const canvas=$('map'),ctx=canvas.getContext('2d'),bg=document.createElement('canvas'),bc=bg.getContext('2d'),paperDetail=document.createElement('canvas'),paperDetailCtx=paperDetail.getContext('2d'),mapInk=document.createElement('canvas'),inkCtx=mapInk.getContext('2d');let mapInkKey='',lastMapFitKey='',paperReference=null,paperDetailKey='',paperViewKey='',paperViewSince=0;let bw=0,bh=0,lastTier=-1,lastFrame=0,lastNetwork="";
 function rand(seed){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}}
 function poly(c,points,colour){c.beginPath();points.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=colour;c.fill()}
 function shade(n,a){return 'rgb('+n.map(x=>Math.round(clamp(x+a,0,255))).join(',')+')'}
@@ -631,8 +631,8 @@ SITE_PLANS.airship=[['barn',0,0,6.8,4.5],['mast',5,-2,1,1],['airship',7,4,9,3.1]
 function sitePlan(i){const base=SITE_PLANS[PLACES[i].kind]||SITE_PLANS.post;return base.map(([kind,x,z,w,d])=>({kind,x,z,w,d}))}
 // Original printed field survey: paper, contour relief, lanes and drawn settlements.
 function elevation(x,y){return .52+.17*Math.sin(x*7.4+y*3.2)+.13*Math.cos(y*8.2-x*4.1)+.07*Math.sin(x*17-y*9)+.04*Math.cos(x*23+y*20)}
-function drawBackground(w,h,d,tier){
- const c=bc,r=rand(1914),cols=42,rows=Math.max(30,Math.round(h/w*42)),v=[];
+function drawBackground(w,h,d,tier,c=bc){
+ const r=rand(1914),cols=42,rows=Math.max(30,Math.round(h/w*42)),v=[];
  c.fillStyle='#d2c6aa';c.fillRect(0,0,w,h);
  for(let y=0;y<=rows;y++){v[y]=[];for(let x=0;x<=cols;x++)v[y][x]=elevation(x/cols,y/rows)}
  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
@@ -685,6 +685,31 @@ function drawBackground(w,h,d,tier){
  for(let i=0;i<68;i++){let x=age()*w,y=age()*h;if(i%4===0)x=(i%2?1:.02)*w;let rx=(.65+age()*2.8)*d,ry=(.8+age()*4.7)*d;c.fillStyle=i%3?'#60452920':'#e9dbb849';c.beginPath();c.ellipse(x,y,rx,ry,age()*3,0,Math.PI*2);c.fill()}
 
 }
+// Both the printed sheet and live routes share the same camera transform.
+function mapPaperTransform(w,h,reference=fitMap(w,h),view=mapView){
+ const ratio=view.scale/reference.scale;
+ return {ratio,x:w*.5+(reference.cx-view.cx)*w*view.scale-w*ratio*.5,y:h*.5+(reference.cy-view.cy)*h*view.scale-h*ratio*.5};
+}
+function drawPaperDetail(w,h,d,tier,transform,key){
+ const q=Math.min(2,3072/Math.max(w,h));paperDetail.width=Math.round(w*q);paperDetail.height=Math.round(h*q);
+ const c=paperDetailCtx;c.setTransform(q*transform.ratio,0,0,q*transform.ratio,q*transform.x,q*transform.y);
+ drawBackground(w,h,d,tier,c);c.setTransform(1,0,0,1,0,0);paperDetailKey=key;
+}
+function drawMapPaper(w,h,d){
+ const ref=paperReference||fitMap(w,h),tr=mapPaperTransform(w,h,ref),key=[w,h,d,ref.scale,ref.cx,ref.cy,mapView.scale,mapView.cx,mapView.cy,s.xp<WW1_LIMIT].join('|'),clock=performance.now();
+ if(paperViewKey!==key){paperViewKey=key;paperViewSince=clock}
+ // The cached full-size sheet follows the gesture immediately. Once the gesture
+ // settles, redraw the exact same seeded vector markings at native resolution.
+ if(tr.ratio>2.1&&paperDetailKey!==key&&clock-paperViewSince>=135)drawPaperDetail(w,h,d,highest(),tr,key);
+ ctx.fillStyle='#d2c6aa';ctx.fillRect(0,0,w,h);
+ if(tr.ratio>2.1&&paperDetailKey===key)ctx.drawImage(paperDetail,0,0,w,h);
+ else ctx.drawImage(bg,tr.x,tr.y,w*tr.ratio,h*tr.ratio);
+ // Finer subdivisions are geographic, not a fixed screen grid.
+ if(tr.ratio>1.8){const divisions=2**Math.floor(Math.log2(tr.ratio)),dx=w*tr.ratio/(6*divisions),dy=h*tr.ratio/(9*divisions);ctx.strokeStyle='#66594a35';ctx.lineWidth=.5*d;ctx.beginPath();
+  for(let i=Math.max(0,Math.ceil(-tr.x/dx));i<=6*divisions&&tr.x+i*dx<=w;i++){if(i%divisions===0)continue;const x=tr.x+i*dx;ctx.moveTo(x,0);ctx.lineTo(x,h)}
+  for(let i=Math.max(0,Math.ceil(-tr.y/dy));i<=9*divisions&&tr.y+i*dy<=h;i++){if(i%divisions===0)continue;const y=tr.y+i*dy;ctx.moveTo(0,y);ctx.lineTo(w,y)}ctx.stroke()
+ }
+}
 function drawMapInk(w,h,d){
  const c=inkCtx,network=roadNetwork(),tier=revealedTier(),phase=campaignState(),key=[w,h,d,network.key,mapView.scale,mapView.cx,mapView.cy,phase.step,mapView.focus,s.selected,selected().at,s.assets.map(a=>a.jobs[0]?.to??'').join(',')].join('|');if(mapInkKey===key)return;mapInkKey=key;mapInk.width=w;mapInk.height=h;c.clearRect(0,0,w,h);
  const onscreen=(x,y,pad=40*d)=>x>=-pad&&x<=w+pad&&y>=-pad&&y<=h+pad,screen=i=>worldToScreen(...point(i,w,h),w,h);
@@ -692,14 +717,14 @@ function drawMapInk(w,h,d){
  for(const [i,j] of network.edges)drawRoad(i,j);
  const canals=visiblePlaces().filter(({p})=>p.kind==='canal'||p.kind==='port').map(({i})=>i).sort((a,b)=>PLACES[a].wy-PLACES[b].wy||PLACES[a].wx-PLACES[b].wx);for(let i=1;i<canals.length;i++)drawRoad(canals[i-1],canals[i],true);
  // Fictional campaign front annotations remain pinned to real map positions and shift as the campaign progresses.
- const fronts=visiblePlaces().filter(({p})=>p.kind==='outpost').filter(({i})=>onscreen(...screen(i),75*d));
- for(const {p,i} of fronts){const [x,y]=screen(i),near=visiblePlaces().filter(v=>v.i!==i).map(v=>Math.hypot(v.p.wx-p.wx,v.p.wy-p.wy)).sort((a,b)=>a-b)[0]||1,rad=clamp(near*Math.min(w,h)/MAP_WORLD_SPAN*mapView.scale*.28,14*d,70*d),shift=phase.shift*rad;c.beginPath();for(let n=0;n<=10;n++){const u=n/10,xx=x-rad+2*rad*u,yy=y-rad*.8+shift+Math.sin(n*1.7+i)*rad*.12;n?c.lineTo(xx,yy):c.moveTo(xx,yy)}c.strokeStyle=phase.ink+'a0';c.lineWidth=1.2*d;c.setLineDash([4*d,2*d]);c.stroke();c.setLineDash([]);c.beginPath();c.ellipse(x,y+shift,rad,rad*.52,0,0,Math.PI*2);c.fillStyle=phase.ink+'14';c.fill()}
+ const fronts=visiblePlaces().filter(({p})=>p.kind==='outpost');
+ for(const {p,i} of fronts){const [x,y]=screen(i),near=visiblePlaces().filter(v=>v.i!==i).map(v=>Math.hypot(v.p.wx-p.wx,v.p.wy-p.wy)).sort((a,b)=>a-b)[0]||1,rad=near*Math.min(w,h)/MAP_WORLD_SPAN*mapView.scale*.28,shift=phase.shift*rad;if(rad<2*d||!onscreen(x,y,rad*1.5+10*d))continue;c.beginPath();for(let n=0;n<=10;n++){const u=n/10,xx=x-rad+2*rad*u,yy=y-rad*.8+shift+Math.sin(n*1.7+i)*rad*.12;n?c.lineTo(xx,yy):c.moveTo(xx,yy)}c.strokeStyle=phase.ink+'a0';c.lineWidth=1.2*d;c.setLineDash([4*d,2*d]);c.stroke();c.setLineDash([]);c.beginPath();c.ellipse(x,y+shift,rad,rad*.52,0,0,Math.PI*2);c.fillStyle=phase.ink+'14';c.fill()}
  const sites=visiblePlaces().map(({p,i})=>({p,i,pt:screen(i)})).filter(o=>onscreen(...o.pt,22*d));
  // Draw a small dot for every place; select labels and site sketches that fit at the current zoom.
  sites.forEach(({pt:[x,y]})=>{c.beginPath();c.arc(x,y,2.4*d,0,Math.PI*2);c.fillStyle='#5a5041';c.fill()});
- const occupied=[],drawn=[],preferred=new Set([mapView.focus,selected().at,...s.assets.flatMap(a=>a.jobs.map(j=>j.to))]);sites.sort((a,b)=>Number(preferred.has(b.i))-Number(preferred.has(a.i))||b.p.tier-a.p.tier||a.i-b.i);
- for(const {p,i,pt:[x,y]} of sites){if(drawn.some(q=>Math.hypot(q[0]-x,q[1]-y)<31*d))continue;drawn.push([x,y]);const k=1.25*d;c.save();c.translate(x-1.8*k,y-.9*k);for(const e of sitePlan(i)){const xx=e.x*k,yy=e.z*k,ww=e.w*k,hh=e.d*k;c.lineWidth=.65*d;c.strokeStyle='#4b4239';c.fillStyle=e.kind==='clinic'?'#b9ac92':e.kind==='tent'?'#d6c6a3':e.kind==='field'?'#b8b08e':['yard','runway','dock','platform','tracks'].includes(e.kind)?'#a69b81':'#746957';if(e.kind==='tree'){c.beginPath();c.arc(xx,yy,ww*.48,0,Math.PI*2);c.fill();c.stroke()}else if(e.kind==='flag'){c.beginPath();c.moveTo(xx,yy+2*k);c.lineTo(xx,yy-2*k);c.stroke()}else {c.fillRect(xx-ww/2,yy-hh/2,ww,hh);c.strokeRect(xx-ww/2,yy-hh/2,ww,hh);c.beginPath();c.moveTo(xx-ww/2,yy);c.lineTo(xx+ww/2,yy);c.stroke();if(e.kind==='clinic'){c.fillStyle='#8f5148';c.fillRect(xx-.5*d,yy-2*d,d,4*d);c.fillRect(xx-2*d,yy-.5*d,4*d,d)}}}c.restore();
- c.font='italic bold '+11*d+'px Georgia, serif';c.textAlign='center';c.textBaseline='middle';const crowded=sites.filter(o=>o.i!==i&&Math.hypot(o.pt[0]-x,o.pt[1]-y)<31*d).length,label=p.short+(crowded?' +'+crowded:''),ww=c.measureText(label).width+6*d,hh=14*d;let box=null;for(let [cx,cy] of [[x,y+19*d],[x,y-18*d],[x+ww/2+9*d,y],[x-ww/2-9*d,y]]){cx=clamp(cx,ww/2+3*d,w-ww/2-3*d);const b={x:cx-ww/2,y:cy-hh/2,w:ww,h:hh,cx,cy};if(b.y<0||b.y+hh>h||occupied.some(q=>b.x<q.x+q.w&&b.x+ww>q.x&&b.y<q.y+q.h&&b.y+hh>q.y)||sites.some(o=>o.i!==i&&o.pt[0]>b.x-2*d&&o.pt[0]<b.x+ww+2*d&&o.pt[1]>b.y-3*d&&o.pt[1]<b.y+hh+3*d))continue;box=b;break}if(box){occupied.push(box);c.strokeStyle='#dfd1b3';c.lineWidth=2*d;c.strokeText(label,box.cx,box.cy);c.fillStyle='#403931';c.fillText(label,box.cx,box.cy)}}
+ const sketchScale=Math.min(3,Math.max(1,mapView.scale/fitMap(w,h).scale)),occupied=[],drawn=[],preferred=new Set([mapView.focus,selected().at,...s.assets.flatMap(a=>a.jobs.map(j=>j.to))]);sites.sort((a,b)=>Number(preferred.has(b.i))-Number(preferred.has(a.i))||b.p.tier-a.p.tier||a.i-b.i);
+ for(const {p,i,pt:[x,y]} of sites){if(drawn.some(q=>Math.hypot(q[0]-x,q[1]-y)<31*d*Math.sqrt(sketchScale)))continue;drawn.push([x,y]);const k=1.25*d*sketchScale;c.save();c.translate(x-1.8*k,y-.9*k);for(const e of sitePlan(i)){const xx=e.x*k,yy=e.z*k,ww=e.w*k,hh=e.d*k;c.lineWidth=.65*d;c.strokeStyle='#4b4239';c.fillStyle=e.kind==='clinic'?'#b9ac92':e.kind==='tent'?'#d6c6a3':e.kind==='field'?'#b8b08e':['yard','runway','dock','platform','tracks'].includes(e.kind)?'#a69b81':'#746957';if(e.kind==='tree'){c.beginPath();c.arc(xx,yy,ww*.48,0,Math.PI*2);c.fill();c.stroke()}else if(e.kind==='flag'){c.beginPath();c.moveTo(xx,yy+2*k);c.lineTo(xx,yy-2*k);c.stroke()}else {c.fillRect(xx-ww/2,yy-hh/2,ww,hh);c.strokeRect(xx-ww/2,yy-hh/2,ww,hh);c.beginPath();c.moveTo(xx-ww/2,yy);c.lineTo(xx+ww/2,yy);c.stroke();if(e.kind==='clinic'){c.fillStyle='#8f5148';c.fillRect(xx-.5*d,yy-2*d,d,4*d);c.fillRect(xx-2*d,yy-.5*d,4*d,d)}}}c.restore();
+ c.font='italic bold '+11*d+'px Georgia, serif';c.textAlign='center';c.textBaseline='middle';const crowded=sites.filter(o=>o.i!==i&&Math.hypot(o.pt[0]-x,o.pt[1]-y)<31*d).length,label=p.short+(crowded?' +'+crowded:''),ww=c.measureText(label).width+6*d,hh=14*d;let box=null;for(let [cx,cy] of [[x,y+19*d+4*k],[x,y-18*d-3*k],[x+ww/2+9*d+3*k,y],[x-ww/2-9*d-3*k,y]]){cx=clamp(cx,ww/2+3*d,w-ww/2-3*d);const b={x:cx-ww/2,y:cy-hh/2,w:ww,h:hh,cx,cy};if(b.y<0||b.y+hh>h||occupied.some(q=>b.x<q.x+q.w&&b.x+ww>q.x&&b.y<q.y+q.h&&b.y+hh>q.y)||sites.some(o=>o.i!==i&&o.pt[0]>b.x-2*d&&o.pt[0]<b.x+ww+2*d&&o.pt[1]>b.y-3*d&&o.pt[1]<b.y+hh+3*d))continue;box=b;break}if(box){occupied.push(box);c.strokeStyle='#dfd1b3';c.lineWidth=2*d;c.strokeText(label,box.cx,box.cy);c.fillStyle='#403931';c.fillText(label,box.cx,box.cy)}}
  // Actual kilometre scale bar (nice round 1, 2, or 5 units).
  const units=MAP_WORLD_SPAN/(Math.min(w,h)*mapView.scale),target=w*.19*units,base=10**Math.floor(Math.log10(Math.max(.00001,target))),km=[1,2,5].map(v=>v*base).filter(v=>v<=target).at(-1)||base,x=15*d,y=h-27*d,len=km/units;c.strokeStyle='#514739';c.lineWidth=1.1*d;c.beginPath();c.moveTo(x,y-4*d);c.lineTo(x,y);c.lineTo(x+len,y);c.lineTo(x+len,y-4*d);c.stroke();c.font='bold '+10*d+'px Georgia, serif';c.textAlign='left';c.fillStyle='#514739';c.fillText(distanceLabel(km),x,y-10*d);
  c.textAlign='right';c.font='italic bold '+10*d+'px Georgia, serif';c.fillText(phase.name,w-13*d,h-28*d);
@@ -750,7 +775,7 @@ function sceneView(){return (follow&&(sitePreview!==null||!!selected().crew))&&c
 function cameraAllowed(){return true}
 function mapSize(){const rect=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);return {w:canvas.width||Math.round(rect.width*d),h:canvas.height||Math.round(rect.height*d),d,rect}}
 function mapOffset(w,h){return [w*(.5-mapView.cx*mapView.scale),h*(.5-mapView.cy*mapView.scale)]}
-function clampMap(){const f=fitMap(),margin=.12/mapView.scale;if(mapView.scale<=f.scale*1.001){mapView.scale=f.scale;mapView.cx=f.cx;mapView.cy=f.cy;return}mapView.cx=clamp(mapView.cx,f.x1-margin,f.x2+margin);mapView.cy=clamp(mapView.cy,f.y1-margin,f.y2+margin)}
+function clampMap(){const f=fitMap();if(mapView.scale<=f.scale*1.001){mapView.scale=f.scale;mapView.cx=f.cx;mapView.cy=f.cy;return}const half=Math.max(0,.5/f.scale-.5/mapView.scale);mapView.cx=clamp(mapView.cx,f.cx-half,f.cx+half);mapView.cy=clamp(mapView.cy,f.cy-half,f.cy+half)}
 function worldToScreen(x,y,w,h){const [ox,oy]=mapOffset(w,h);return [x*mapView.scale+ox,y*mapView.scale+oy]}
 function screenToWorld(x,y,w,h){const [ox,oy]=mapOffset(w,h);return [(x-ox)/mapView.scale,(y-oy)/mapView.scale]}
 function mapPointer(e){const {w,h,rect}=mapSize();return [(e.clientX-rect.left)*w/rect.width,(e.clientY-rect.top)*h/rect.height]}
@@ -1088,7 +1113,7 @@ function drawOperationRoute(c,a,j,w,h,width,t,lane,selected){
 }
 function drawOverview(w,h,d){
  const t=now(),wc=worldConditions(t),roster=s.assets.filter(a=>a.crew),staffPositions=staffWorldFrame(t),z=mapView.scale;
- ctx.drawImage(bg,0,0,w,h);drawMapInk(w,h,d);ctx.drawImage(mapInk,0,0,w,h);drawMapWeather(ctx,w,h,d,wc);ctx.save();const [ox,oy]=mapOffset(w,h);ctx.translate(ox,oy);ctx.scale(z,z);
+ drawMapPaper(w,h,d);drawMapInk(w,h,d);ctx.drawImage(mapInk,0,0,w,h);drawMapWeather(ctx,w,h,d,wc);ctx.save();const [ox,oy]=mapOffset(w,h);ctx.translate(ox,oy);ctx.scale(z,z);
  // Active deliveries share the printed roads. Parallel ink lanes prevent identical
  // or reverse-direction routes disappearing behind one another; selection is paint only.
  const active=roster.filter(a=>a.jobs.length),groups=new Map(),width=d/z;
@@ -1105,7 +1130,7 @@ function drawOverview(w,h,d){
 }
 function drawMap(){const rect=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(rect.width*d),h=Math.round(rect.height*d),tier=highest(),network=roadNetwork();if(!w||!h)return;if(w!==bw||h!==bh){bw=w;bh=h;canvas.width=w;canvas.height=h;lastTier=-1;if(!sceneView())resetMap()}if(!sceneView()&&lastMapFitKey!==network.key){resetMap()}
  if(sceneView()){if(sitePreview!==null)drawFollow(w,h,d,{at:sitePreview,type:0,crew:null,jobs:[]},true);else drawFollow(w,h,d,selected());return}
- if(tier!==lastTier||network.key+'|'+(s.xp<WW1_LIMIT)!==lastNetwork){lastTier=tier;lastNetwork=network.key+'|'+(s.xp<WW1_LIMIT);const quality=Math.min(2,3072/Math.max(w,h));bg.width=Math.round(w*quality);bg.height=Math.round(h*quality);drawBackground(bg.width,bg.height,d*quality,tier)}drawOverview(w,h,d)
+ if(tier!==lastTier||network.key+'|'+(s.xp<WW1_LIMIT)!==lastNetwork){lastTier=tier;lastNetwork=network.key+'|'+(s.xp<WW1_LIMIT);const quality=Math.min(2,3072/Math.max(w,h));bg.width=Math.round(w*quality);bg.height=Math.round(h*quality);paperReference=fitMap(w,h);paperDetailKey='';paperViewKey='';drawBackground(bg.width,bg.height,d*quality,tier)}drawOverview(w,h,d)
 }
 function frame(t){if(t-lastFrame>(sceneView()?33:45)){drawMap();lastFrame=t}requestAnimationFrame(frame)}
 function pinActiveRoutes(){for(const a of s.assets)for(const j of a.jobs)if(!j.pathNodes){const from=j.returning?j.routeFrom:j.from,to=j.returning?j.routeTo:j.to;if(Number.isInteger(from)&&Number.isInteger(to))j.pathNodes=routeNodes(from,to,a.type).slice()}}
