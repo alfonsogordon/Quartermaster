@@ -1208,9 +1208,9 @@ function drawStoreYard(z,originX,siteSide){
   const top=row.type===1?1.08:row.type===2?1.2:row.type===10||row.type===11?2.5:row.type===14?4.5:2.7,q=cameraPoint([xx,top,zz]);if(q[2]>1.5&&q[2]<64){const p=screen(q);if(p[0]>15*d&&p[0]<w-15*d&&p[1]>25*d&&p[1]<h*.95)nameLabels.push({name:row.label,x:p[0],y:p[1],depth:q[2]})}
  }
 }
-function drawSite(index,z){
- const plan=sitePlan(index),siteSide=-sceneSign,originX=road(z)+siteSide*(water&&!barge?33:6.5),stone=['#b5ad94','#81745f','#9e9077'],wood=['#97856b','#665643','#827156'],iron=['#8f9287','#5f645a','#777b70'],roof=['#92705a','#68503d','#80624c'];
- if(water){add([[originX-3,.025,z-4],[originX+11,.025,z-4],[originX+11,.025,z+8],[originX-3,.025,z+8]],'#908e73')}
+function drawSite(index,z,fixedX=null){
+ const plan=sitePlan(index),siteSide=fixedX===null?-sceneSign:1,originX=fixedX??(road(z)+siteSide*(water&&!barge?33:6.5)),stone=['#b5ad94','#81745f','#9e9077'],wood=['#97856b','#665643','#827156'],iron=['#8f9287','#5f645a','#777b70'],roof=['#92705a','#68503d','#80624c'];
+ if(['port','canal'].includes(PLACES[index].kind)){add([[originX-3,.025,z-4],[originX+11,.025,z-4],[originX+11,.025,z+8],[originX-3,.025,z+8]],'#908e73')}
  for(const e of plan){const x=originX+siteSide*e.x,zz=z+e.z,W=e.w,D=e.d,k=e.kind;
   if(k==='tree'){tree3(x,zz,3.7,scenerySeed(index,Math.round(e.x*10),231));continue}if(k==='tent'){tent(x,zz,W/2.6);continue}if(k==='flag'){flag(x,zz);continue}
   if(k==='crates'){for(let i=0;i<4;i++)crate(x+(i%2-.5)*.77,zz+(Math.floor(i/2)-.5)*.72,.65);continue}
@@ -1242,6 +1242,9 @@ const destinationZ=stationary?0:world.local(...geom.points.at(-1)).z,departureZ=
 const sharedSites=new Map();for(const n of neighbors){if(n.site===null||n.site===j.from||n.site===j.to||Math.abs(n.side)>5||Math.abs(n.z)>42||sharedSites.has(n.site))continue;sharedSites.set(n.site,world.local(...point(n.site,WORLD_W,WORLD_H)).z)}
 
 for(const {p,cell} of sharedTrees)tree3(p.x,p.z,cell.height,cell.seed);
+// Every revealed settlement is placed from its actual map position, independent of the viewer's job.
+for(const {i} of visiblePlaces()){const p=world.local(...point(i,WORLD_W,WORLD_H));if(Math.hypot(p.x,p.z)<90*range)drawSite(i,p.z,p.x+6.5);}
+
 if(!water&&!air){for(let n=slot0-18;n<=slot0+18;n++){let rz=rand((n+100000)*13007),zz=n*segment-travel+.4+rz()*1.9;for(const side of [-1,1]){let xx=road(zz)+side*(3.9+rz()*2.4);grass(xx,zz,n*393+side*21);if(n%4===0&&Math.abs(zz)<54)bush(xx+side*.8,zz+.6,.38+rz()*.38,rz()*6)}}const spacing=SCENERY_SPACING,span=Math.ceil(5*range),start=Math.floor(travel/spacing)-span;for(let idx=start;idx<start+span*2+1;idx++){let z=sceneryZ(idx,spacing,travel);if(Math.abs(z-destinationZ)<14||Math.abs(z-departureZ)<14||[...sharedSites.values()].some(v=>Math.abs(v-z)<12))continue;let r=rand((idx*sceneSign+100000)*2017+sceneA*311+sceneB*701),side=(railSight?1:r()<.5?-1:1)*sceneSign,x=road(z)+side*(5.5+r()*10),pick=r();if(pick<(ww1?.72-.32*damage:.57)){tree3(x,z,3.0+r()*2.6,scenerySeed(idx,side,473));if(r()>.55)tree3(x+side*2.4,z+2,2.2+r()*2.2,scenerySeed(idx,side,474))}else if(pick<(ww1?.84-.25*damage:.70)){post(road(z)+side*4.25,z);post(road(z+8)+side*4.25,z+8);add([[road(z)+side*4.25,3.08,z],[road(z+8)+side*4.25,3.08,z+8],[road(z+8)+side*4.25,3.11,z+8],[road(z)+side*4.25,3.11,z]],'#6a6552')}else if(pick<(ww1?.93-.20*damage:.79)){let cx=road(z)+side*6.4;tent(cx,z,1.15);tent(cx+side*3.2,z+2.1,1.02);crate(cx,z-2);crate(cx+side*.65,z-1.9);flag(cx+side*2,z-2.1);npc(cx+side*.6,z-3.0,.6,false,false,false,idx);npc(cx+side*2.3,z-1.5,-1.1,false,false,true,idx+2);if(s.xp<WW1_LIMIT&&idx%2===0)horse(cx+side*4,z+1.1,.8,false,idx);for(let i=0;i<3;i++)box(cx+i*.48,.15,z-2.6,.47,.29,.38,['#c5ae80','#95805c','#ac986b'],.2)}else if(pick<(ww1?.93+.06*damage:.89)&&(!ww1||r()<damage)){ruin(road(z)+side*5.4,z);damagedGround(road(z)+side*4.9,z+1.8,idx*111);smoke(road(z)+side*7,z+.7,1.8)}else if(pick>.95&&front){truck(road(z)+side*5.2,z,Math.atan2((road(z+1)-road(z-1))/2,1)+.12,2.0);crate(road(z)+side*7,z+2.3,.48)}}
 // Traffic arrives in irregular waves, with long empty intervals and local convoy activity.
 if(!rail){const hub=['port','rail','depot','shop','office'].includes(PLACES[j.to].kind),period=front?52:hub?65:105,phaseTime=motionTime+sceneA*11+sceneB*17,cycle=Math.floor(phaseTime/period),phase=phaseTime%period,rng=rand((cycle+100000)*4987+sceneA*157+sceneB*257),horsePass=ww1&&rng()<.63,convoy=front&&rng()>.60?2+(rng()>.75?1:0):1,pace=horsePass?2.2:5.5;for(let k=0;k<convoy;k++){const passing=94-(phase-k*3.7)*(pace+speed);if(passing<-92||passing>94)continue;const angle=Math.PI+Math.atan2((road(passing+1)-road(passing-1))/2,1);if(horsePass)cart(road(passing)+1.45,passing,angle);else truck(road(passing)+1.45,passing,angle,2.05,pace)}}
@@ -1252,8 +1255,8 @@ if(ww1&&!rail){const period=85,phase=(motionTime+sceneA*13+sceneB*7)%period,z=94
  if(z>-92&&z<94){const x=road(z)+5.1,angle=Math.PI+Math.atan2((road(z+1)-road(z-1))/2,1);drawStaffModel({type:10,crew:'Arthur',jobs:[]},x,z,angle,true);}
 }
 // Camp scenery grows closer to the arrival: the destination is visual, not a combat scene.
-if(stationary||total*(1-progress)<90*range)drawSite(j.to,destinationZ);
-if(!stationary&&total*progress<90*range&&Math.abs(destinationZ-departureZ)>15)drawSite(j.from,departureZ);for(const [i,z] of sharedSites)drawSite(i,z);
+
+
 }else if(air){for(let i=0;i<8;i++){let z=((i*20-travel*.45+100000)%110)-50,x=(i%2?1:-1)*(7+i%3*4);for(let k=0;k<3;k++)add([[x+k*1.1,1.6,z],[x+k*1.1+2,1.6,z],[x+k*1.1+2,2.8,z],[x+k*1.1,2.8,z]],'#e3e4cb',.40)}}else{for(let i=0;i<8;i++){let z=((i*16-travel+100000)%100)-50;add([[-12,.04,z],[-4,.04,z],[-4,.04,z+.18],[-12,.04,z+.18]],'#d1dcd0',.5);add([[4,.04,z+4],[12,.04,z+4],[12,.04,z+4.2],[4,.04,z+4.2]],'#d1dcd0',.5)}}
 // Battlefield dressing is seeded by world tile and increases towards the moving front.
 if(ww1&&damage>.08){for(let n=slot0-Math.ceil(24*range);n<=slot0+Math.ceil(24*range);n++){const q=rand((n+100000)*4973+sceneA*73+sceneB*29);if(q()>damage)continue;const z=n*segment-travel+q()*2,side=q()<.5?-1:1,x=road(z)+side*((water?(barge?7:32):6)+q()*15),rx=.65+q()*1.5,rz=.65+q()*1.7,fade=sceneryFade(z,53*range,70*range);if(fade<.004)continue;sceneryScope=[x,z,fade];
@@ -1315,8 +1318,8 @@ for(let n=slot0-Math.ceil(22*range);n<=slot0+Math.ceil(22*range);n++){
 }
 if(railSight){const z=ambientTrainZ(motionTime,sceneA,sceneB);if(z!==null)freight(z)}
 const dest=PLACES[j.to],locZ=destinationZ;
-if((air||water)&&(stationary||total*(1-progress)<90*range))drawSite(j.to,locZ);
-if((air||water)&&!stationary&&total*progress<90*range&&Math.abs(locZ-departureZ)>15)drawSite(j.from,departureZ);
+
+
 if(!water&&!air&&(j.from+j.to)%3===0){let phase=(motionTime+j.from*7+j.to*4)%72;if(phase<15)aircraft(19-phase*2.5,8.3,26+Math.sin(phase*.22)*4,-Math.PI/2,1.6)}
 if(ww1&&!air&&!water){
  const phase=(motionTime+j.from*3+j.to*7)%105;
