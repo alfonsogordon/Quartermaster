@@ -669,7 +669,7 @@ const terrainChunks=new Map();
 function sharedTerrainChunk(ix,iy){
  const key=ix+':'+iy;if(terrainChunks.has(key))return terrainChunks.get(key);
  const seed=(Math.imul(ix,73856093)^Math.imul(iy,19349663))>>>0,r=rand(seed);
- const cell={ix,iy,seed,tint:seed%4,tree:r()<.34,ox:4+r()*16,oy:4+r()*16,height:3+r()*3};
+ const cell={ix,iy,seed,tint:seed%4,tree:r()<.34,ox:4+r()*16,oy:4+r()*16,height:3+r()*3,field:r()<.42};
  if(terrainChunks.size>=4096)terrainChunks.delete(terrainChunks.keys().next().value);
  terrainChunks.set(key,cell);return cell;
 }
@@ -992,6 +992,13 @@ faces=terrainFaces;
 for(let iy=terrainCenter.iy-terrainRadius;iy<=terrainCenter.iy+terrainRadius;iy++)for(let ix=terrainCenter.ix-terrainRadius;ix<=terrainCenter.ix+terrainRadius;ix++){
  const cell=sharedTerrainChunk(ix,iy),corners=[[ix,iy],[ix+1,iy],[ix+1,iy+1],[ix,iy+1]].map(([x,y])=>world.local(WORLD_W*.5+x*24*terrainUnit,WORLD_H*.5+y*24*terrainUnit));
  const surface=geographicWater(WORLD_W*.5+(ix+.5)*24*terrainUnit,WORLD_H*.5+(iy+.5)*24*terrainUnit);add(corners.map(p=>[p.x,-.025,p.z]),surface==='sea'?['#6a9295','#729b9c','#789d9d','#719599'][cell.tint]:groundCols[cell.tint]);
+ if(surface==='land'&&cell.field&&damage<.65){
+  const patch=(u,v)=>world.local(WORLD_W*.5+(ix*24+u)*terrainUnit,WORLD_H*.5+(iy*24+v)*terrainUnit);
+  const field=[[2,2],[22,2],[22,22],[2,22]].map(([u,v])=>patch(u,v));
+  add(field.map(p=>[p.x,-.020,p.z]),mixColor('#94845c',groundCols[cell.tint],damage));
+  for(let v=3;v<22;v+=2.5){const row=[[3,v],[21,v],[21,v+.25],[3,v+.25]].map(([u,w])=>patch(u,w));add(row.map(p=>[p.x,-.016,p.z]),'#75694e',.55);}
+ }
+
 }
 // Persistent vegetation candidates are shared by every land and air viewpoint.
 const sharedTrees=[];
@@ -1034,8 +1041,8 @@ for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=z1+segment,r=rand((n+100000)*1879+sceneA*37+sceneB*53);
  faces=terrainFaces;
- if(barge){band(z1,z2,-4.4,4.4,.001,'#729b9c');const bank=4.4;for(const side of [-1,1]){const a=side<0?-36*range:bank,b=side<0?-bank:36*range;band(z1,z2,a,b,-.005,ww1?warGround[Math.floor(r()*4)]:['#788361','#858b68','#707c59'][Math.floor(r()*3)]);}}
- if(air){for(const side of [-1,1])for(let k=0;k<3;k++){const x=side*(5+k*10*range),a=Math.min(x,x+side*9*range),b=Math.max(x,x+side*9*range);band(z1,z2,a,b,.002,(ww1?warGround:['#87966c','#a49b70','#77895f','#b0a77e'])[Math.floor(rand((Math.floor(n/6)+100000)*331+k*71+side*17)()*4)]);}}
+ if(barge){band(z1,z2,-4.4,4.4,.001,'#729b9c');}
+
  faces=vergeFaces;
  if(barge){for(const side of [-1,1]){let x=side*4.4;band(z1,z2,x-.24,x+.24,.012,'#a19a83');band(z1,z2,side<0?-7.1:5.1,side<0?-5.1:7.1,.016,'#b1a18a');}}
  if(!water&&!air&&!rail){for(const side of [-1,1]){let x=side*4.0;band(z1,z2,x-.22,x+.22,.025,'#5d6852');}}
