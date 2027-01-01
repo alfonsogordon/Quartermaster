@@ -44,7 +44,7 @@ public class DispatchWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.scene,open(c,id,j==null?null:j.optString("id")));
         v.setOnClickPendingIntent(R.id.staff_name,open(c,id,j==null?null:j.optString("id")));
         v.setTextViewText(R.id.staff_name,j==null?"No active dispatches":j.optString("name")+"  ·  "+(index+1)+"/"+active.size());
-        v.setTextViewText(R.id.job_name,j==null?"Open Quartermaster":j.optString("job")+" · "+j.optString("weather"));
+        v.setTextViewText(R.id.job_name,j==null?"Open The Supply Corps":j.optString("job")+" · "+j.optString("weather"));
         long now=System.currentTimeMillis(),end=j==null?now:j.optLong("end"),start=j==null?now:j.optLong("start");
         int progress=(int)Math.max(0,Math.min(100,(now-start)*100.0/Math.max(1,end-start)));
         v.setProgressBar(R.id.job_progress,100,progress,false);

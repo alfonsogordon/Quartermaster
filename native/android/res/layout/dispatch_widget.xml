@@ -1,5 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:padding="7dp" android:background="@drawable/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent">
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="QUARTERMASTER" android:textColor="#d9c9a5" android:textStyle="bold" android:textSize="10sp" android:maxLines="1"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="THE SUPPLY CORPS" android:textColor="#d9c9a5" android:textStyle="bold" android:textSize="10sp" android:maxLines="1"/>
     <ViewFlipper android:id="@+id/scene" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:autoStart="true" android:flipInterval="250">
         <ImageView android:id="@+id/frame0" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"/>
         <ImageView android:id="@+id/frame1" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"/>

@@ -35,8 +35,8 @@ if(!xml.includes('DispatchWidget'))xml=xml.replace('</application>',`<receiver a
 await writeFile(manifest,xml);
 const gradle='android/app/build.gradle';
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 5');
- // A separate alpha test APK can coexist with the original debug-signed APK; no career is overwritten.
+let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`versionName "${version}"`).replace(/versionCode \d+/,'versionCode 6');
+ // Keep the established alpha application ID for career and update continuity.
  if(/applicationIdSuffix "\.alpha\d+"/.test(buildGradle))buildGradle=buildGradle.replace(/applicationIdSuffix "\.alpha\d+"/,'applicationIdSuffix ".alpha4"');
  else buildGradle=buildGradle.replace('buildTypes {','buildTypes {\n        debug { applicationIdSuffix ".alpha4" }');
  if(!buildGradle.includes('QM_SIGNING_FILE'))buildGradle=buildGradle.replace('buildTypes {',`signingConfigs {
@@ -56,6 +56,6 @@ let buildGradle=(await readFile(gradle,'utf8')).replace(/versionName "[^"]+"/,`v
  await writeFile(gradle,buildGradle);
  const strings=dir+'/res/values/strings.xml';
  let stringXml=await readFile(strings,'utf8');
- stringXml=stringXml.replace(/(<string name="app_name">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 5$2').replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/,'$1Quartermaster V1 Alpha 5$2');
+ stringXml=stringXml.replace(/(<string name="app_name">)[^<]*(<\/string>)/,'$1The Supply Corps$2').replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/,'$1The Supply Corps$2');
  await writeFile(strings,stringXml);
 console.log('Quartermaster Android wrapper prepared, assets packaged offline.');

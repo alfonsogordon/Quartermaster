@@ -1,6 +1,6 @@
 {
   "appId": "com.alfonsogordon.quartermaster",
-  "appName": "Quartermaster",
+  "appName": "The Supply Corps",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

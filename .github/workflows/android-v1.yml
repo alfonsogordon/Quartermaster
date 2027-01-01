@@ -1,11 +1,11 @@
-name: Quartermaster V1 Android
+name: The Supply Corps V1 Android
 on:
   workflow_dispatch:
     inputs:
       publish:
         description: Deploy combined stable main + alpha subdirectory (requires Pages source GitHub Actions)
         type: boolean
-        default: false
+        default: true
   push:
     branches: [development/v1-graphics-android]
 permissions:
@@ -40,7 +40,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - run: node scripts/prepare-android.mjs
-      - name: Restore persistent signing key if configured
+      - name: Restore signing key or bootstrap Alpha 6 once
         env:
           KEY: ${{ secrets.QM_ALPHA_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.QM_ALPHA_KEYSTORE_PASSWORD }}
@@ -57,10 +57,36 @@ jobs:
               echo "QM_SIGNING_KEY_PASSWORD=${KEY_PASSWORD:-$PASSWORD}"
               echo "QM_PERSISTENT=true"
             } >> "$GITHUB_ENV"
+          elif [[ "$(node -p "require('./package.json').version")" == "1.0.0-alpha.6" && "$GITHUB_RUN_ATTEMPT" == "1" ]]; then
+            umask 077
+            mkdir -p "$RUNNER_TEMP/signing-recovery"
+            export BOOTSTRAP_PASSWORD="$(openssl rand -hex 32)"
+            echo "::add-mask::$BOOTSTRAP_PASSWORD"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/qm-alpha.keystore" -storetype PKCS12 -alias supplycorpsalpha -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=The Supply Corps Alpha, O=The Supply Corps" -storepass:env BOOTSTRAP_PASSWORD -keypass:env BOOTSTRAP_PASSWORD
+            cp "$RUNNER_TEMP/qm-alpha.keystore" "$RUNNER_TEMP/signing-recovery/alpha.p12"
+            printf '%s' "$BOOTSTRAP_PASSWORD" > "$RUNNER_TEMP/signing-recovery/password.txt"
+            tar -C "$RUNNER_TEMP/signing-recovery" -czf "$RUNNER_TEMP/signing-recovery.tar.gz" alpha.p12 password.txt
+            openssl cms -encrypt -binary -aes256 -in "$RUNNER_TEMP/signing-recovery.tar.gz" -outform DER -out "$RUNNER_TEMP/signing-recovery.cms" scripts/alpha6-recovery-public.pem
+            rm -rf "$RUNNER_TEMP/signing-recovery" "$RUNNER_TEMP/signing-recovery.tar.gz"
+            {
+              echo "QM_SIGNING_FILE=$RUNNER_TEMP/qm-alpha.keystore"
+              echo "QM_SIGNING_PASSWORD=$BOOTSTRAP_PASSWORD"
+              echo "QM_SIGNING_ALIAS=supplycorpsalpha"
+              echo "QM_SIGNING_KEY_PASSWORD=$BOOTSTRAP_PASSWORD"
+              echo "QM_PERSISTENT=true"
+              echo "QM_BOOTSTRAP=true"
+            } >> "$GITHUB_ENV"
+            echo "::warning::Alpha 6 signing recovery encrypted. Install the recovered key into GitHub secrets before another build."
           else
-            echo "::warning::Persistent key not configured. APK is a one-off debug build; do not assume upgrade compatibility."
-            echo "QM_PERSISTENT=false" >> "$GITHUB_ENV"
+            echo "::error::No persistent alpha signing key configured. Refusing to issue an incompatible update."
+            exit 1
           fi
+      - uses: actions/upload-artifact@v4
+        if: env.QM_BOOTSTRAP == 'true'
+        with:
+          name: Alpha6-encrypted-signing-recovery
+          path: ${{ runner.temp }}/signing-recovery.cms
+          if-no-files-found: error
       - name: Assemble installable APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
@@ -70,27 +96,27 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee apk-signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
-          grep -q "versionCode='5'" apk-package.txt
-          cp "$APK" dist/Quartermaster-alpha.apk
+          grep -q "versionCode='6'" apk-package.txt
+          cp "$APK" dist/TheSupplyCorps-alpha.apk
           node -e 'const fs=require("fs"); fs.writeFileSync("dist/version.json",JSON.stringify({version:require("./package.json").version,persistentSigning:process.env.QM_PERSISTENT==="true",commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
         with:
-          name: Quartermaster-V1-Android-alpha
+          name: TheSupplyCorps-V1-Android-alpha
           path: |
-            dist/Quartermaster-alpha.apk
+            dist/TheSupplyCorps-alpha.apk
             apk-signature.txt
             apk-package.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Quartermaster-V1-Web
+          name: TheSupplyCorps-V1-Web
           path: dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: Quartermaster-V1-Preview
+          name: TheSupplyCorps-V1-Preview
           path: v1-dispatch.png
       - name: Compose Pages without changing main
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
         run: |
           git fetch --depth=1 origin main
           mkdir -p pages
@@ -101,11 +127,11 @@ jobs:
           touch pages/.nojekyll
           test -f pages/index.html
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
         with:
           path: pages
   deploy:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
     needs: build
     permissions:
       pages: write
