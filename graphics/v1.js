@@ -44,7 +44,7 @@ function texture(seed,kind){
   tex.colorSpace=T.NoColorSpace;return tex;
 }
 const texMud=texture(1916,'road'),texEarth=texture(1914,'earth'),texSurface=texture(1920,'surface');
-const layers=['terrain','road','verge','detail','track','model','shadow','translucent'];
+const layers=['terrain','water','road','verge','detail','track','model','shadow','translucent'];
 const palette=new Map();
 function color(c){
   if(palette.has(c))return palette.get(c);
@@ -52,6 +52,7 @@ function color(c){
 }
 const uniforms={uTravel:{value:0},uWet:{value:0},uTime:{value:0},uWater:{value:0},uDamage:{value:0}};
 function material(kind){
+  if(kind==='water'){const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.19,metalness:.12});m.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);shader.vertexShader='varying vec3 vWater;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWater=position;');shader.fragmentShader='varying vec3 vWater; uniform float uTime,uTravel;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat wave=sin(vWater.x*4.1+vWater.z*1.8+uTravel*1.8+uTime*.8)*sin(vWater.z*3.2+uTravel*3.2-uTime*.7);diffuseColor.rgb*=.83+wave*.14;').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal+vec3(sin(vWater.z*3.2+uTravel*3.2-uTime*.7)*.09,cos(vWater.x*4.1+uTime*.8)*.08,0.));');};return m;}
   const transparent=kind==='detail'||kind==='shadow'||kind==='translucent';
   const ground=['terrain','road','verge','detail','track'].includes(kind);
   const tex=kind==='road'||kind==='detail'?texMud:ground?texEarth:texSurface;
