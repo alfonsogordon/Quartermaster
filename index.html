@@ -165,10 +165,20 @@ html[data-theme="dark"] .quick-job.idle .quick-track{background:#3b5039}
 .view-tabs button,.nav button{min-width:0;overflow-wrap:anywhere}
 @media(min-width:600px){.main{left:50%;right:auto;transform:translateX(-50%);width:min(100%,780px)}.top{padding-inline:max(16px,calc((100% - 900px)/2))}.nav{padding-inline:max(8px,calc((100% - 780px)/2))}}
 @media(max-width:360px){.top{padding-inline:6px}.wallet{padding-left:5px}.brand-row .logo{letter-spacing:0;font-size:15px}.view-tabs button{padding-inline:3px}.nav{gap:2px}.nav button .navtext{font-size:9px}}
+/* Compact, unobtrusive 3D HUD; live map retains its existing controls. */
+.map.following .map-status{gap:8px;left:12px;right:12px}
+.map.following .map-status span,.map.following .map-caption span{background:transparent;border:0;box-shadow:none;padding:2px 0;text-shadow:0 1px 3px #000,0 0 6px #000;font-size:11px;color:#f5f0df}
+.map.following .map-caption{left:12px;right:12px;top:calc(var(--top-height) + 27px);min-height:30px}
+.map.following #mapFocus{max-width:65%;font-weight:800}
+.map.following #cameraHint{display:none}
+.map.following .camera-tools{top:calc(var(--top-height) + 59px);left:auto;right:12px;width:auto}
+.map.following .camera-tools button,.map.following .map-caption #v1Graphics,.map.following .zoom-controls button{background:#202b24b8;color:#f4f0e3;border:1px solid #ffffff30;box-shadow:none;border-radius:6px}
+.map.following .zoom-controls{top:calc(var(--top-height) + 96px);right:12px;gap:4px}
+.map.following .zoom-controls button{width:34px;height:34px}
 </style></head><body>
 <main class="app">
 <header class="top"><div class="brand-row"><div><div class="logo" id="devUnlock">THE SUPPLY CORPS</div><div class="era" id="era">1914 · First World War</div></div><div class="wallet"><strong id="money">£0</strong><small>AVAILABLE FUNDS</small></div></div><nav class="view-tabs" aria-label="World view"><button id="mapToggle" data-view="follow" aria-pressed="true">3D view</button><button id="mapTab" data-view="map" aria-pressed="false">Live map</button><button id="locationsTab" data-view="locations" aria-pressed="false">Locations</button></nav></header>
-<div class="map" aria-label="3D journey and live operations map"><canvas id="map"></canvas><div class="map-status"><span id="mapArea">WESTERN DISTRICT</span><span id="worldWeather">SUMMER · CLEAR</span><span id="mapCount">● 0 in transit</span></div><div class="camera-tools" id="cameraTools" hidden><span id="cameraHint">Drag to rotate · zoom out to map</span><button id="cameraReset">Reset camera</button><button id="followStaff" hidden>Follow staff</button></div><div class="map-tools" id="mapTools" hidden><button id="inspectSite" hidden>Inspect site ↗</button></div><div class="zoom-controls" id="zoomControls"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div><div class="map-caption"><span id="mapFocus">Village Post</span><button id="v1Graphics" hidden>3D: Balanced</button><span id="mapCompass" hidden>↑ N</span></div></div>
+<div class="map" aria-label="3D journey and live operations map"><canvas id="map"></canvas><div class="map-status"><span id="mapArea">WESTERN DISTRICT</span><span id="worldWeather">SUMMER · CLEAR</span><span id="mapCount">● 0 in transit</span></div><div class="camera-tools" id="cameraTools" hidden><span id="cameraHint">Drag to rotate · zoom out to map</span><button id="cameraReset" aria-label="Reset camera" title="Reset camera">↺ Reset</button><button id="followStaff" hidden>Follow staff</button></div><div class="map-tools" id="mapTools" hidden><button id="inspectSite" hidden>Inspect site ↗</button></div><div class="zoom-controls" id="zoomControls"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div><div class="map-caption"><span id="mapFocus">Village Post</span><button id="v1Graphics" hidden>3D: Balanced</button><span id="mapCompass" hidden>↑ N</span></div></div>
 <div class="main" id="mainPanel"><button class="drawer-handle" id="drawerToggle" aria-expanded="true"><span class="grab"></span><span id="drawerLabel">Hide jobs</span><span class="arrow" id="drawerArrow">⌄</span></button>
 
 <section class="view active" id="dispatch">
@@ -880,8 +890,11 @@ function humanRig(step=0,moving=false,bob=0,carry=false,activity=null,wounded=fa
 function horseRig(step=0,moving=false,bob=0){
  const rows=[];
  for(const side of [-1,1])for(const front of [-1,1]){
-  const phase=((step/(Math.PI*2)+(side>0?.5:0)+(front>0?.25:0))%1+1)%1,stance=.68,u=phase<stance?phase/stance:(phase-stance)/(1-stance),stride=moving?(phase<stance?.25-.50*u:-.25+.50*u*u*(3-2*u)):0,lift=moving&&phase>=stance?Math.sin(Math.PI*u)*.16:0;
-  const fore=front>0,xx=side*(fore?.21:.24),root=[xx,(fore?1.24:1.27)+bob,fore?.43:-.53],hoof=[xx,.075+lift,(fore?.48:-.51)+stride],fetlock=[xx,.16+lift,hoof[2]-.045],upper=[xx,(fore?.88:.91)+bob,fore?.40+stride*.22:-.30+stride*.22],joint=bendJoint(upper,fetlock,fore?.40:.43,fore?.37:.40,[0,0,-1]);
+  const phase=((step/(Math.PI*2)+(side>0?.5:0)+(front>0?.25:0))%1+1)%1,stance=.68,u=phase<stance?phase/stance:(phase-stance)/(1-stance),swing=moving&&phase>=stance?Math.sin(Math.PI*u):0,stride=moving?(phase<stance?.27-.54*u:-.27+.54*u*u*(3-2*u)):0,lift=swing*.17;
+  const fore=front>0,xx=side*(fore?.23:.26),root=[xx,(fore?1.24:1.27)+bob,fore?.43:-.53],hoof=[xx,.075+lift,(fore?.48:-.54)+stride],fetlock=[xx,.17+lift,hoof[2]-.045],upper=[xx,(fore?.90:.94)+bob,fore?.38+stride*.16:-.28+stride*.20];
+  // Fore carpus stays almost straight under load and folds forward in swing.
+  // Hind stifle points forward, hock points backward; cannon descends to the fetlock.
+  const joint=fore?[xx,(upper[1]+fetlock[1])*.5, (upper[2]+fetlock[2])*.5+.025+swing*.15]:[xx,.52+lift*.40+bob*.35,-.67+stride*.65-swing*.09];
   rows.push({side,front,root,upper,joint,fetlock,hoof});
  }return rows
 }
