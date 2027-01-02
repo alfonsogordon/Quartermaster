@@ -158,3 +158,5 @@ jobs:
       - name: Deploy alpha alongside unchanged main snapshot
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Alpha 19: synchronized application and smoke-test versions.
