@@ -162,3 +162,5 @@ jobs:
         uses: actions/deploy-pages@v4
 
 # Alpha 19: synchronized application and smoke-test versions.
+
+# Publish validated Alpha 20 on the alpha deployment branch.
