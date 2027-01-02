@@ -113,7 +113,7 @@ try {
   assert.equal(await page.locator('#devUnlock').innerText(),'THE SUPPLY CORPS');
   assert.match(await page.locator('#apkDownload').getAttribute('href'),/TheSupplyCorps-alpha\.apk$/);
   assert.equal(await page.evaluate(()=>KEY),'quartermaster-career-v05');
-  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 20/);
+  assert.match(await page.locator('#aboutDownloads').innerText(),/V1 Alpha 23/);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'v1-dispatch.png'});
   await page.setViewportSize({width:768,height:720});
