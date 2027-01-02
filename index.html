@@ -1124,7 +1124,29 @@ function aircraft(x,y,z,angle=0,k=1,moving=true,person=null){
  const spin=moving?t*29:.62,hub=T([0,.15,1.48]);for(let n=0;n<2;n++){const a=spin+n*Math.PI,blade=[[.07,-.045],[.34,-.085],[.70,-.035],[.76,.035],[.30,.085],[.07,.045]].map(([r,w])=>T([Math.cos(a)*r-Math.sin(a)*w,.15+Math.sin(a)*r+Math.cos(a)*w,1.48]));add(blade,wood[n]);}if(moving){const disc=Array.from({length:20},(_,n)=>T([Math.cos(n*Math.PI/10)*.76,.15+Math.sin(n*Math.PI/10)*.76,1.48]));add(disc,'#c8b58b',.09)}p(0,.15,1.49,.13,.13,.12,metal);
 }
 function dirigible(x,y,z,angle=0,k=1,tether=false){const cloth=['#c6bfa7','#96988b','#a7a99a','#b9b7a0'],dark=['#77796c','#51564e','#64695c'],ring=[];for(let step=0;step<=10;step++){let a=-Math.PI/2+step*Math.PI/10,zz=Math.sin(a)*3.5*k,r=Math.cos(a)*1.05*k,pts=[];for(let n=0;n<10;n++){let b=n*Math.PI/5,q=rotate([Math.cos(b)*r,Math.sin(b)*r,zz],angle);pts.push([x+q[0],y+q[1],z+q[2]])}ring.push(pts)}for(let step=0;step<10;step++)for(let n=0;n<10;n++){let next=(n+1)%10;add([ring[step][n],ring[step][next],ring[step+1][next],ring[step+1][n]],cloth[n%4])}const p=(xx,yy,zz,w,h,l,c)=>{let q=rotate([xx*k,yy*k,zz*k],angle);box(x+q[0],y+q[1],z+q[2],w*k,h*k,l*k,c,angle)};p(0,-1.17,.25,.47,.34,1.7,dark);p(0,-.82,.8,.065,.54,.065,dark);p(0,-.82,-.38,.065,.54,.065,dark);p(0,.59,-2.68,.12,.94,.94,cloth);p(0,0,-2.67,1.6,.07,.80,cloth);if(tether){add([[x-.02,y-1.28*k,z],[x+.02,y-1.28*k,z],[x+.02,.05,z+.9],[x-.02,.05,z+.9]],'#615d51',.85)}}
-function canalBarge(x,z,angle=0,k=1){const hull=['#716b56','#474940','#5e5b4c'],deck=['#9a8969','#5f5746','#817358'],load=['#b3a17d','#786b51','#9b8b67'];const p=(xx,y,zz,w,h,l,c)=>{let q=rotate([xx*k,y*k,zz*k],angle);box(x+q[0],q[1],z+q[2],w*k,h*k,l*k,c,angle)};p(0,.25,0,1.62,.48,5.4,hull);p(0,.57,0,1.51,.15,5.1,deck);p(0,.83,-.65,1.29,.42,2.9,load);p(0,.95,1.76,1.17,.75,.99,deck);p(0,1.39,1.76,1.30,.13,1.12,hull);p(.35,1.56,1.5,.17,.39,.17,hull);smoke(x+Math.sin(angle)*1.5*k,z+Math.cos(angle)*1.5*k,1.6*k)}
+// Narrow inland steam freight barge, bow along local +Z.
+function canalBarge(x,z,angle=0,k=1,moving=false,cargo='',person=null){
+ const hull=['#625f4e','#353e37','#4c5143'],deck=['#a28b65','#625440','#897354'],wood=['#8e7956','#554735','#756044'],iron=['#777b70','#3e453e','#565e52'],cloth=['#9e9c78','#66694f','#818365'],T=v=>{const q=rotate(v.map(n=>n*k),angle);return[x+q[0],q[1],z+q[2]]},p=(xx,y,zz,w,h,l,c)=>{const q=T([xx,y,zz]);box(q[0],q[1],q[2],w*k,h*k,l*k,c,angle)},rod=(a,b,r,c=iron)=>limbMesh(T,a,b,r,r,c,5),detail=closeDetail(x,1,z,30);
+ const sections=[[-2.95,.22,.62],[-2.60,.65,.64],[-1.9,.82,.65],[1.75,.82,.65],[2.45,.60,.76],[2.95,.035,.86]];
+ const ring=(zz,w,h)=>[[-w*.7,-.12,zz],[-w,.10,zz],[-w,h,zz],[w,h,zz],[w,.10,zz],[w*.7,-.12,zz]].map(T);
+ for(let n=1;n<sections.length;n++){const a=ring(...sections[n-1]),b=ring(...sections[n]);for(let q=0;q<6;q++){const v=(q+1)%6;add([a[q],a[v],b[v],b[q]],q===2?deck[0]:hull[q%3])}}
+ add(ring(...sections[0]),hull[1]);add(ring(...sections.at(-1)),hull[1]);
+ for(const side of [-1,1]){for(let n=1;n<sections.length;n++){const [za,wa,ha]=sections[n-1],[zb,wb,hb]=sections[n];rod([side*wa,ha,za],[side*wb,hb,zb],.035,wood)}p(side*.76,.73,0,.09,.18,3.25,wood)}
+ // Low timber cargo coaming, canvas cover and exposed deck fittings.
+ p(0,.76,.40,1.30,.20,2.65,wood);
+ if(/tank transport/i.test(cargo)){p(0,.99,.40,1.12,.32,1.75,iron);p(0,1.23,.40,.65,.23,.75,hull)}else{
+ const cover=[[-.66,.87],[-.56,1.04],[0,1.15],[.56,1.04],[.66,.87]];for(let n=0;n<cover.length-1;n++){const [a,b]=cover[n],[c,d]=cover[n+1];add([[a,b,-.90],[c,d,-.90],[c,d,1.70],[a,b,1.70]].map(T),cloth[n%3])}
+ if(detail)for(const zz of [-.78,.02,.82,1.62])for(let n=0;n<cover.length-1;n++)rod([...cover[n],zz],[...cover[n+1],zz],.012,wood);
+ }
+ // Stern cabin, small wheelhouse and working steam chimney.
+ p(0,1.02,-1.83,1.26,.74,1.02,wood);p(0,1.45,-1.83,1.39,.12,1.16,hull);
+ for(const side of [-1,1]){p(side*.635,1.17,-1.84,.025,.25,.43,['#a8b6a6','#53665d','#778b7e']);p(side*.30,1.17,-1.31,.34,.26,.025,['#a8b6a6','#53665d','#778b7e'])}
+ rod([.28,1.42,-1.65],[.28,1.98,-1.65],.105,iron);rod([.28,1.90,-1.65],[.28,2.02,-1.65],.13,hull);const chimney=T([.28,2.05,-1.65]);smoke(chimney[0],chimney[2],chimney[1]);
+ p(0,.78,-2.62,.10,.18,.45,iron);rod([0,.85,-2.65],[0,1.02,-2.25],.045,wood);
+ for(const zz of [-2.45,2.12])for(const side of [-1,1]){p(side*.38,.83,zz,.10,.30,.10,iron);p(side*.38,1.00,zz,.20,.05,.12,iron)}
+ if(detail){for(const side of [-1,1]){rod([side*.55,.75,1.85],[side*.38,.83,2.12],.018,wood);rod([side*.55,.75,-2.1],[side*.38,.83,-2.45],.018,wood)}p(0,.88,2.47,.28,.20,.25,iron)}
+ if(moving){for(let n=0;n<9;n++){const zz=-2.9-n*.38-(t*.9%.38),spread=.25+n*.11;for(const side of [-1,1]){const xx=side*spread;add([[xx-.07,.028,zz],[xx+.07,.028,zz],[xx+.12,.028,zz-.29],[xx-.10,.028,zz-.29]].map(T),'#b8cdc2',.25*(1-n/10))}}for(const side of [-1,1])for(let n=0;n<4;n++){const zz=2.65-n*.46,xx=side*(.25+n*.15);add([[xx,.028,zz],[xx+side*.13,.028,zz-.15],[xx+side*.25,.028,zz-.45],[xx+side*.07,.028,zz-.35]].map(T),'#c6d8cd',.22)}}
+}
 // Period single-funnel coastal freighter, bow along local +Z.
 function cargoSteamer(x,z,angle=0,moving=false,cargo='',person=null){
  const hull=['#555c55','#303a37','#414b46'],red=['#875b48','#583d34','#704a3d'],deck=['#aa9877','#6e604b','#8d7b5e'],white=['#d3cbb4','#8e9080','#b2b19d'],iron=['#777c71','#404941','#5d665b'],dark=['#5e6259','#292f2c','#434b43'],brass=['#b7a375','#766343','#99835c'],T=v=>{const q=rotate(v,angle);return[x+q[0],q[1],z+q[2]]},p=(xx,y,zz,w,h,l,c)=>{const q=T([xx,y,zz]);box(q[0],q[1],q[2],w,h,l,c,angle)},rod=(a,b,r,c=iron)=>limbMesh(T,a,b,r,r,c,5),detail=closeDetail(x,1,z,42);
@@ -1318,7 +1340,7 @@ else if(type===2||type===3){
 else if(mounted||mule){horse(actorX,actorZ,heading,!stationary,phase,true,mule,bonus);if(mounted){if(!parked){part(0,1.60,0,.42,.12,.48,parcel);const T=actorTransform(actorX,actorZ,heading,altitude),bounce=stationary?0:Math.abs(Math.sin(t*5.3*pace+phase))*.028;part(0,1.966+bounce,0,.39,.48,.26,uniform);part(0,2.30+bounce,0,.25,.25,.25,skin);part(0,2.455+bounce,0,.30,.10,.31,uniform);part(0,2.410+bounce,.135,.27,.035,.14,uniform);for(const side of [-1,1]){const hip=[side*.15,1.73+bounce,0],knee=[side*.33,1.53,.17],foot=[side*.31,1.15,.04],shoulder=[side*.18,2.15+bounce,0],elbow=[side*.235,1.93,.23],hand=[side*.15,1.91,.47];blockLimb(T,hip,knee,.145,.17,pants);blockLimb(T,knee,foot,.145,.17,pants);part(side*.31,1.14,.10,.14,.14,.24,boot);blockLimb(T,shoulder,elbow,.135,.14,uniform);blockLimb(T,elbow,hand,.135,.14,uniform);part(...hand,.115,.105,.12,skin);limbMesh(T,hand,[side*.09,1.79,1.20],.011,.009,boot,5)}}}else{for(const side of [-1,1])part(side*.43,1.19,0,.29,.55,.76,parcel);if(!parked)humanMesh({...person,type:0},actorX+.9,actorZ-.3,heading,!stationary,phase,altitude,{resting:true})}}
 else if(wagon){cart(actorX,actorZ,heading,!stationary,!parked,bonus,person)}
 else if(airship){dirigible(actorX,altitude+2.9,actorZ,heading,1.15,false)}
-else if(barge){canalBarge(actorX,actorZ,heading+Math.PI,1.2)}
+else if(barge){canalBarge(actorX,actorZ,heading,1.2,moving,person.jobs[0]?.name||'',person)}
 else if(air&&ww1){aircraft(actorX,altitude+1.14,actorZ,heading,1.2,moving,person)}
 else if(rail){freight(actorZ,true,actorX,heading,person.jobs[0]||{name:''},moving)}
 else if(air){part(0,1.27,0,.38,.33,1.8,['#dddac0','#a1afa3','#c0c9b5']);part(0,1.28,.10,2.2,.065,.47,['#dddec4','#9cac9e','#c0cdb8']);part(0,1.47,-.68,.09,.37,.38,['#cbd6c2','#879b90','#aabdb0']);part(0,1.25,-.63,.83,.07,.25,['#d6d9bd','#a4b4a2','#bfcab6']);part(0,1.44,.30,.28,.18,.32,['#b6d5cf','#6d9591','#9fc4ba']);part(0,1.27,.96,.12,.40,.06,boot,Math.sin(t*30)*.15)}
@@ -1327,11 +1349,11 @@ else truck(actorX,actorZ,heading,type===4?1.65:type===5?2.10:2.5,actorSpeed,type
  const lampPower=blackoutLight(),roadScale=type===4?1.65:type===5?2.10:2.5;
  const lampYaw=rail?Math.atan2((Math.cos(heading)>=0?1:-1)*(road(actorZ+.6)-road(actorZ-.6)),(Math.cos(heading)>=0?1:-1)*1.2):heading;
  const lampX=rail?road(actorZ)+(transportMode(a.type)==='rail'?0:-11):actorX;
- const mounts=rail?[[0,1.43,1.88]]:barge?[[0,.76,3.28]]:airship?[[0,2.05,3.2]]:air?[[.30,1.34,1.53]]:water?[[0,1.63,5.40]]:wagon?[[.58,.92,1.05],[-.58,.92,1.05]]:mounted||mule?[[.24,1.32,.72]]:type<=1?[[.25,.95,.24]]:type<=3?[[0,.87,.68]]:[[-.33*roadScale,.60*roadScale,1.09*roadScale],[.33*roadScale,.60*roadScale,1.09*roadScale]];
+ const mounts=rail?[[0,1.43,1.88]]:barge?[[0,1.08,3.45]]:airship?[[0,2.05,3.2]]:air?[[.30,1.34,1.53]]:water?[[0,1.63,5.40]]:wagon?[[.58,.92,1.05],[-.58,.92,1.05]]:mounted||mule?[[.24,1.32,.72]]:type<=1?[[.25,.95,.24]]:type<=3?[[0,.87,.68]]:[[-.33*roadScale,.60*roadScale,1.09*roadScale],[.33*roadScale,.60*roadScale,1.09*roadScale]];
  for(const [side,yy,zz] of mounts){const q=rotate([side,yy,zz],lampYaw),lx=lampX+q[0],ly=altitude+q[1],lz=actorZ+q[2],size=type>=4&&!rail&&!water&&!air&&!wagon&&!mounted&&!mule?.14:.11,body=['#8b7752','#493e2e','#6d5c42'];if(type>1||lampPower>.01){box(lx,ly,lz,size,size*1.15,size,body,lampYaw);const lens=rotate([0,0,size*.55],lampYaw);box(lx+lens[0],ly,lz+lens[2],size*.82,size*.82,.025,['#c7b995','#807452','#a79b7c'],lampYaw);if(lampPower>.01){lampGlow(lx+lens[0],ly,lz+lens[2],lampPower);if(gpu)window.QMGraphics.localLamp(lx+Math.sin(lampYaw)*.28,ly,lz+Math.cos(lampYaw)*.28,lampPower*.7);if(water){for(let n=0;n<7;n++){const dz=(n-3)*.24,w=.08+.08*Math.abs(Math.sin(t*2+n*1.7));glowQuad([[lx-w,.025,lz+dz],[lx+w,.025,lz+dz],[lx+w,.025,lz+dz+.10],[lx-w,.025,lz+dz+.10]],'#ffc078',lampPower*.22*(1-Math.abs(n-3)/4));}}}}}
  if(!preview&&!restingVehicle&&person.id===a.id&&gpu){const yy=mounts[0][1],zz=mounts[0][2],q=rotate([0,yy,zz+.45],lampYaw);window.QMGraphics.lamp(lampX+q[0],altitude+q[1],actorZ+q[2],lampPower);}
 
- if(parked&&person.crew){const offset=water?0:rail?1.55:airship?1.7:type<=3?.78:mounted||mule||wagon?1.05:type===4?1.65:type<=6?2.1:1.7,side=rotate([offset,0,water?.15:0],heading),deck=water?(barge?.63:1.03):0;drawStaffModel({...person,type:0},actorX+side[0],actorZ+side[2],heading+.45,false,deck,true)}
+ if(parked&&person.crew){const offset=water?0:rail?1.55:airship?1.7:type<=3?.78:mounted||mule||wagon?1.05:type===4?1.65:type<=6?2.1:1.7,side=rotate([offset,0,water?.15:0],heading),deck=water?(barge?.80:1.03):0;drawStaffModel({...person,type:0},actorX+side[0],actorZ+side[2],heading+.45,false,deck,true)}
 }
 // Draw teammates before the followed staff; all meshes enter the same depth-sorted scene.
 for(const n of neighbors){
