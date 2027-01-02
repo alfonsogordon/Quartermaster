@@ -1,4 +1,4 @@
-name: Archive verified Alpha 19 release
+name: Archive verified Alpha 19 rollback APK
 on:
   push:
     branches: [maintenance/alpha19-archive]
@@ -9,25 +9,22 @@ jobs:
   archive:
     runs-on: ubuntu-latest
     steps:
-      - name: Preserve exact published artifacts and tag
+      - name: Publish save-preserving rollback APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          BASE: 31f89b82b59ac42c32a433c479489890cfd51b53
         run: |
           set -euo pipefail
           TAG=alpha19-before-alpha20
-          RUN=53226775928
-          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.head_sha' | grep -Fx "$BASE"
-          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.conclusion' | grep -Fx success
-          gh api "repos/$GH_REPO/actions/artifacts/18437150100/zip" > TheSupplyCorps-Alpha19-Web.zip
-          gh api "repos/$GH_REPO/actions/artifacts/18436426593/zip" > TheSupplyCorps-Alpha19-Signed-APK.zip
-          unzip -t TheSupplyCorps-Alpha19-Web.zip
-          unzip -t TheSupplyCorps-Alpha19-Signed-APK.zip
-          sha256sum TheSupplyCorps-Alpha19-*.zip > SHA256SUMS.txt
-          if ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$BASE"
-          fi
-          gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha' | grep -Fx "$BASE"
-          gh release create "$TAG" --verify-tag --prerelease --latest=false --title "Alpha 19 rollback archive" --notes "Exact published Alpha 19 web and signed APK from successful run $RUN. This archive does not change the live release." TheSupplyCorps-Alpha19-Web.zip TheSupplyCorps-Alpha19-Signed-APK.zip SHA256SUMS.txt
-          gh release view "$TAG" --json tagName,assets,url
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha' | grep -Fx "31f89b82b59ac42c32a433c479489890cfd51b53"
+          gh api "repos/$GH_REPO/actions/runs/53227636982" --jq '.head_sha' | grep -Fx "a4b2887023639935ee94c20fdbb8936bbd0e1cbb"
+          gh api "repos/$GH_REPO/actions/runs/53227636982" --jq '.conclusion' | grep -Fx success
+          gh api "repos/$GH_REPO/actions/artifacts/18437405896/zip" > rollback.zip
+          unzip -t rollback.zip
+          unzip -p rollback.zip apk-signature.txt | grep -Fi 'certificate SHA-256 digest: d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e'
+          unzip -p rollback.zip apk-package.txt | grep -F "versionCode='21'"
+          unzip -p rollback.zip dist/TheSupplyCorps-alpha.apk > TheSupplyCorps-Alpha19-Rollback-v21.apk
+          test -s TheSupplyCorps-Alpha19-Rollback-v21.apk
+          sha256sum TheSupplyCorps-Alpha19-Rollback-v21.apk > Rollback-v21-SHA256.txt
+          gh release upload "$TAG" TheSupplyCorps-Alpha19-Rollback-v21.apk Rollback-v21-SHA256.txt
+          gh release view "$TAG" --json assets,url
