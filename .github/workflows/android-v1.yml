@@ -7,7 +7,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [development/v1-graphics-android, development/alpha20-polish]
+    branches: [development/v1-graphics-android, development/alpha20-polish, development/alpha22-world-career-command]
 permissions:
   contents: read
 concurrency:
@@ -60,7 +60,7 @@ jobs:
             echo "QM_MODE=signed-staged" >> "$GITHUB_ENV"
           else
             echo "QM_MODE=local-sign" >> "$GITHUB_ENV"
-            echo "::error::Existing Android signing secrets required for Alpha 20."
+            echo "::error::Existing Android signing secrets required for Alpha 22."
             exit 1
           fi
       - run: node scripts/prepare-android.mjs
@@ -103,7 +103,7 @@ jobs:
           unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
           unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - dist/graphics-v1.bundle.js
           cp "$APK" dist/TheSupplyCorps-alpha.apk
-          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 20 transport details, shared French scenery, working yards, lighting, camera and HUD polish.",commit:process.env.GITHUB_SHA}))'
+          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 22: world clearance, career balance, staff ranks and lighting.",commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
         if: env.QM_MODE != 'local-sign'
         with:
@@ -130,7 +130,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
           APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
-          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 20 transport details, shared French scenery, working yards, lighting, camera and HUD polish.",commit:process.env.GITHUB_SHA}))'
+          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 22: world clearance, career balance, staff ranks and lighting.",commit:process.env.GITHUB_SHA}))'
       - name: Compose Pages without changing main
         if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         run: |
@@ -163,4 +163,26 @@ jobs:
 
 # Alpha 19: synchronized application and smoke-test versions.
 
-# Publish validated Alpha 20 on the alpha deployment branch.
+  verify_live:
+    if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TheSupplyCorps-V1-Web
+          path: verified-web
+      - name: Verify published web and signed Android bytes
+        run: |
+          set -euo pipefail
+          base='https://alfonsogordon.github.io/Quartermaster/alpha'
+          for attempt in {1..24}; do
+            if curl -fsSL "$base/version.json?commit=$GITHUB_SHA" -o live-version.json && cmp -s verified-web/version.json live-version.json; then break; fi
+            sleep 5
+          done
+          cmp verified-web/version.json live-version.json
+          curl -fsSL "$base/index.html?commit=$GITHUB_SHA" -o live-index.html
+          cmp verified-web/index.html live-index.html
+          curl -fsSL "$base/TheSupplyCorps-alpha.apk?commit=$GITHUB_SHA" -o live.apk
+          cmp verified-web/TheSupplyCorps-alpha.apk live.apk
+          sha256sum live.apk
