@@ -7,7 +7,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [development/v1-graphics-android]
+    branches: [development/v1-graphics-android, rollback/alpha19-as-alpha21]
 permissions:
   contents: read
 concurrency:
@@ -60,7 +60,8 @@ jobs:
             echo "QM_MODE=signed-staged" >> "$GITHUB_ENV"
           else
             echo "QM_MODE=local-sign" >> "$GITHUB_ENV"
-            echo "::notice::Preparing a private-key-free Android build for offline release signing. It will not be published as an APK."
+            echo "::error::Existing signing secrets required for this rollback."
+            exit 1
           fi
       - run: node scripts/prepare-android.mjs
         if: env.QM_MODE != 'signed-staged'
@@ -93,6 +94,7 @@ jobs:
           if [[ "$QM_MODE" == 'ci-sign' ]]; then
             EXPECTED_CERT="$(keytool -exportcert -keystore "$QM_SIGNING_FILE" -storepass:env QM_SIGNING_PASSWORD -alias "$QM_SIGNING_ALIAS" | sha256sum | cut -d' ' -f1)"
             grep -Fqi "certificate SHA-256 digest: $EXPECTED_CERT" apk-signature.txt
+            grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
           else
             grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
           fi
@@ -101,7 +103,7 @@ jobs:
           unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
           unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - dist/graphics-v1.bundle.js
           cp "$APK" dist/TheSupplyCorps-alpha.apk
-          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"WW1 steam railway overhaul, track alignment, stations, signals, telegraph poles and steam.",commit:process.env.GITHUB_SHA}))'
+          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 19 gameplay rollback, compatible Android version code 21; saves retained.",commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
         if: env.QM_MODE != 'local-sign'
         with:
@@ -120,7 +122,7 @@ jobs:
           name: TheSupplyCorps-V1-Preview
           path: v1-dispatch.png
       - name: Keep previous signed Android release while web is updated
-        if: env.QM_MODE == 'local-sign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        if: env.QM_MODE == 'local-sign' && (github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)))
         run: |
           curl --fail --location --retry 3 'https://alfonsogordon.github.io/Quartermaster/alpha/TheSupplyCorps-alpha.apk' -o dist/TheSupplyCorps-alpha.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/TheSupplyCorps-alpha.apk | tee apk-signature.txt
@@ -128,9 +130,9 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
           APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
-          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"WW1 steam railway overhaul, track alignment, stations, signals, telegraph poles and steam.",commit:process.env.GITHUB_SHA}))'
+          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 19 gameplay rollback, compatible Android version code 21; saves retained.",commit:process.env.GITHUB_SHA}))'
       - name: Compose Pages without changing main
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         run: |
           git fetch --depth=1 origin main
           mkdir -p pages
@@ -141,11 +143,11 @@ jobs:
           touch pages/.nojekyll
           test -f pages/index.html
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         with:
           path: pages
   deploy:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: build
     permissions:
       pages: write
