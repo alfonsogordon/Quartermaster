@@ -1,0 +1,50 @@
+name: Archive verified Alpha 20
+on:
+  push:
+    branches: [rollback/alpha20-as-alpha23]
+    paths: ['.github/workflows/archive-alpha20.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TheSupplyCorps-V1-Web
+          run-id: 53228335658
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: alpha20-web
+      - uses: actions/download-artifact@v4
+        with:
+          name: TheSupplyCorps-V1-Android-alpha
+          run-id: 53228335658
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: alpha20-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: TheSupplyCorps-V1-Android-alpha
+          run-id: 53229768121
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: rollback23
+      - name: Verify archive and publish rollback release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir release
+          node -e 'let v=require("./alpha20-web/version.json");if(v.version!=="1.0.0-alpha.20"||v.commit!=="18fdea0ff63a2258aeeff7f0899def776eb5960a")process.exit(1)'
+          grep -q "versionCode='20'" alpha20-apk/apk-package.txt
+          grep -q "versionCode='23'" rollback23/apk-package.txt
+          for d in alpha20-apk rollback23; do
+            grep -q "name='com.alfonsogordon.quartermaster.alpha4'" "$d/apk-package.txt"
+            grep -qi 'certificate SHA-256 digest: d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e' "$d/apk-signature.txt"
+          done
+          cmp alpha20-web/TheSupplyCorps-alpha.apk "$(find alpha20-apk -name TheSupplyCorps-alpha.apk -print -quit)"
+          cp "$(find alpha20-apk -name TheSupplyCorps-alpha.apk -print -quit)" release/TheSupplyCorps-Alpha20.apk
+          cp "$(find rollback23 -name TheSupplyCorps-alpha.apk -print -quit)" release/TheSupplyCorps-Alpha20-Rollback-v23.apk
+          (cd alpha20-web && zip -qr ../release/TheSupplyCorps-Alpha20-Web.zip .)
+          (cd release && sha256sum *.apk *.zip > SHA256SUMS)
+          gh release create alpha20-before-alpha22 --target 18fdea0ff63a2258aeeff7f0899def776eb5960a --title 'Alpha 20 verified backup before Alpha 22' --notes 'Verified production Alpha 20 web and APK. Version 23 rollback has Alpha 20 gameplay, identical Android package and signing identity. Install over Alpha 22; never uninstall or clear data.' --prerelease release/*
