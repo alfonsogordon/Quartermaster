@@ -912,7 +912,7 @@ const geom=world.current.geometry,progress=world.current.progress,total=(geom?.l
 const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
 const focusX=preview?road(10)-9:rail?road(actorZ):actorX,focusY=preview?1.15:targetY+(air?flightAltitude(progress,!stationary,type):0),focusZ=preview?6:actorZ;const cam=[focusX+sy*cp*ry,focusY+sp*ry,focusZ-cy*cp*ry],right=[cy,0,sy],up=[-sp*sy,cp,sp*cy],forward=[-sy*cp,-sp,cy*cp];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cameraPoint=p=>{let q=[p[0]-cam[0],p[1]-cam[1],p[2]-cam[2]];return[dot(q,right),dot(q,up),dot(q,forward)]};
-const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=(airship?650:air?480:150)*drawRange();let faces=[];
+const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=(air?650:150)*drawRange();let faces=[];
 const shadowFaces=[];let sceneryScope=null;
 const gpu=window.QMGraphics?.begin({w,h,d,f,cam,focus:[focusX,focusY,focusZ],weather,travel,t,water,barge,air,front,damage,road,preview,stationary,far,range:drawRange()});
 function clipPlane(points,limit,keep){let out=[];for(let i=0;i<points.length;i++){let x=points[i],y=points[(i+1)%points.length],xi=keep(x[2],limit),yi=keep(y[2],limit);if(xi)out.push(x);if(xi!==yi){let u=(limit-x[2])/(y[2]-x[2]);out.push([x[0]+(y[0]-x[0])*u,x[1]+(y[1]-x[1])*u,limit])}}return out}
@@ -963,20 +963,20 @@ if(!air)for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
 }
 // Aerial countryside: continuous rolling terrain, field boundaries, hamlets and woods.
 if(air){
- const step=airship?42:36,extent=Math.ceil(far/step),base=Math.floor(travel/step),cols=ww1?warGround:groundCols,fieldColors=[...cols,'#96936c','#8b885f','#a09a77','#697b59','#778452','#b0a178','#657650'],offset=(ix,iz)=>{const q=rand((ix+1000)*7919+(iz+100000)*1877);return [(q()-.5)*step*.38,(q()-.5)*step*.38]},height=(x,z)=>{if(!airship)return -.025;const h=22+13*Math.sin(x*.008+z*.004)+10*Math.cos(z*.012-x*.005)+7*Math.sin(x*.021+z*.013);return Math.max(0,h)*clamp((Math.abs(x)-35)/110,0,1)-.025},vertex=(ix,iz)=>{const q=offset(ix,iz),x=ix*step+q[0],z=iz*step+q[1];return [x,height(x,z),z-travel]};
+ const step=42,extent=Math.ceil(far/step),base=Math.floor(travel/step),cols=ww1?warGround:groundCols,fieldColors=[...cols,'#96936c','#8b885f','#a09a77','#697b59','#778452','#b0a178','#657650'],offset=(ix,iz)=>{const q=rand((ix+1000)*7919+(iz+100000)*1877);return [(q()-.5)*step*.38,(q()-.5)*step*.38]},height=(x,z)=>{const h=22+13*Math.sin(x*.008+z*.004)+10*Math.cos(z*.012-x*.005)+7*Math.sin(x*.021+z*.013);return Math.max(0,h)*clamp((Math.abs(x)-35)/110,0,1)-.025},vertex=(ix,iz)=>{const q=offset(ix,iz),x=ix*step+q[0],z=iz*step+q[1];return [x,height(x,z),z-travel]};
  faces=terrainFaces;
  for(let iz=base-extent;iz<=base+extent;iz++)for(let ix=-extent;ix<=extent;ix++){
   const q=rand((ix+1000)*331+(iz+100000)*4973),A=vertex(ix,iz),B=vertex(ix+1,iz),C=vertex(ix+1,iz+1),D=vertex(ix,iz+1),color=fieldColors[Math.floor(q()*fieldColors.length)],center=A.map((v,i)=>(v+B[i]+C[i]+D[i])/4),dist=Math.hypot(center[0]-actorX,center[2]-actorZ);
   if(dist>far*1.13)continue;
-  add([A,B,C],color);add([A,C,D],airship?mixColor(color,'#77775f',.12):color);
+  add([A,B,C],color);add([A,C,D],mixColor(color,'#77775f',.12));
   if(dist>far*.87)continue;
   const edge=(a,b,width,c)=>{const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1,px=-dz/l*width,pz=dx/l*width;add([[a[0]+px,a[1]+.13,a[2]+pz],[b[0]+px,b[1]+.13,b[2]+pz],[b[0]-px,b[1]+.13,b[2]-pz],[a[0]-px,a[1]+.13,a[2]-pz]],c)};
   const roadX=ix%5===2||ix%5===-3,roadZ=iz%7===2||iz%7===-5;
   if(roadX)edge(A,D,1.1,'#a69a80');else if(q()<.68)edge(A,D,.55,'#526449');
   if(roadZ)edge(A,B,1.1,'#a69a80');else if(q()<.68)edge(A,B,.55,'#526449');
-  if(airship&&dist<far*.65&&q()<.25){for(let n=1;n<=4;n++){const f=n/5,P=A.map((v,i)=>v+(B[i]-v)*f),Q=D.map((v,i)=>v+(C[i]-v)*f);edge(P,Q,.22,mixColor(color,'#625c44',.32))}}
-  if(dist<far*.68&&q()<(airship?.53:.36)){const count=airship?6:3;faces=detailFaces;for(let k=0;k<count;k++){const tx=center[0]+(q()-.5)*18,tz=center[2]+(q()-.5)*18,yy=center[1],size=1.6+q()*1.2;cone(tx,yy,tz,size,3.5+q()*2,['#52634a','#687957','#758263'],5)}faces=terrainFaces}
-  if(dist<far*.55&&Math.abs(center[0])>20&&q()<(airship?.17:.09)){faces=detailFaces;const count=airship&&roadX?5:airship?3:1;for(let k=0;k<count;k++){const xx=center[0]+(k%3-1)*6,zz=center[2]+Math.floor(k/3)*7,yy=center[1],hh=2.2+q()*1.4;box(xx,yy+hh/2,zz,4.2,hh,3.6,['#b1a28b','#80745f','#97866e']);add([[xx-2.3,yy+hh,zz-2],[xx,yy+hh+1.3,zz-2],[xx,yy+hh+1.3,zz+2],[xx-2.3,yy+hh,zz+2]],'#8a715b');add([[xx+2.3,yy+hh,zz-2],[xx,yy+hh+1.3,zz-2],[xx,yy+hh+1.3,zz+2],[xx+2.3,yy+hh,zz+2]],'#655346')}faces=terrainFaces}
+  if(dist<far*.65&&q()<.25){for(let n=1;n<=4;n++){const f=n/5,P=A.map((v,i)=>v+(B[i]-v)*f),Q=D.map((v,i)=>v+(C[i]-v)*f);edge(P,Q,.22,mixColor(color,'#625c44',.32))}}
+  if(dist<far*.68&&q()<.53){const count=6;faces=detailFaces;for(let k=0;k<count;k++){const tx=center[0]+(q()-.5)*18,tz=center[2]+(q()-.5)*18,yy=center[1],size=1.6+q()*1.2;cone(tx,yy,tz,size,3.5+q()*2,['#52634a','#687957','#758263'],5)}faces=terrainFaces}
+  if(dist<far*.55&&Math.abs(center[0])>20&&q()<.17){faces=detailFaces;const count=roadX?5:3;for(let k=0;k<count;k++){const xx=center[0]+(k%3-1)*6,zz=center[2]+Math.floor(k/3)*7,yy=center[1],hh=2.2+q()*1.4;box(xx,yy+hh/2,zz,4.2,hh,3.6,['#b1a28b','#80745f','#97866e']);add([[xx-2.3,yy+hh,zz-2],[xx,yy+hh+1.3,zz-2],[xx,yy+hh+1.3,zz+2],[xx-2.3,yy+hh,zz+2]],'#8a715b');add([[xx+2.3,yy+hh,zz-2],[xx,yy+hh+1.3,zz-2],[xx,yy+hh+1.3,zz+2],[xx+2.3,yy+hh,zz+2]],'#655346')}faces=terrainFaces}
  }
 }
 // World anchored landscape strips, shared by both renderers.
