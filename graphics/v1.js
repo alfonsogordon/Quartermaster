@@ -309,7 +309,7 @@ function overlays(e,labels,d){
   for(const l of [...labels].sort((a,b)=>a.depth-b.depth)){
     const width=c.measureText(l.name).width+12*d,hh=16*d,x=clamp(l.x,width/2+3*d,w-width/2-3*d),y=l.y-8*d;
     if(used.some(q=>Math.abs(q.x-x)<(q.w+width)/2&&Math.abs(q.y-y)<hh))continue;used.push({x,y,w:width});
-    c.globalAlpha=clamp(1-l.depth/110,.52,1);c.fillStyle='#222820d9';c.fillRect(x-width/2,y-hh/2,width,hh);c.fillStyle='#e9dfb8';c.fillText(l.name,x,y)
+    c.globalAlpha=clamp(1-l.depth/110,.52,1);c.lineWidth=3*d;c.strokeStyle='#222820e8';c.strokeText(l.name,x,y);c.fillStyle='#f2ead2';c.fillText(l.name,x,y)
   }c.globalAlpha=1;
 }
 function render(labels=[]){
@@ -323,12 +323,12 @@ function render(labels=[]){
     e.camera.position.set(-cam[0],cam[1],cam[2]);e.camera.lookAt(-focus[0],focus[1],focus[2]);e.sky.sky.position.copy(e.camera.position);
     const sunAngle=(weather.hour-6)*Math.PI/12,day=clamp((weather.light-.25)/.75,0,1),cloud=weather.cloud,night=1-clamp(Math.min((weather.hour-4.5)/2,(20.5-weather.hour)/2),0,1);
     const fogColor=new T.Color().setRGB(.43*day+.13,.44*day+.14,.43*day+.16,T.SRGBColorSpace);
-    fogColor.lerp(new T.Color(0x111b30),night);e.scene.fog.color.copy(fogColor);e.scene.fog.density=(front?.024:.0165)/Math.sqrt(frame.range||1)+weather.mist*.033+weather.rain*.013;
+    fogColor.lerp(new T.Color(0x111b30),night);e.scene.fog.color.copy(fogColor);e.scene.fog.density=(frame.air?(front?.0065:.0032):(front?.024:.0165))/Math.sqrt(frame.range||1)+weather.mist*(frame.air?.011:.033)+weather.rain*(frame.air?.005:.013);
     e.ambient.color.set(day>.35?0xbec5c9:0x657c9b);e.ambient.intensity=.95+day*(1.10+cloud*.45);
     e.sun.color.set(day>.4?0xffdfb7:0x9baad3);e.sun.intensity=day*(3.0-cloud*1.65)+.28;
     const dir=new T.Vector3(-.38,Math.max(.13,Math.sin(sunAngle)*.43),.84).normalize();
     e.sun.target.position.set(-focus[0],0,focus[2]);e.sun.position.copy(e.sun.target.position).addScaledVector(dir,32);
-    const lamp=frame.lamp;e.lantern.intensity=lamp?lamp.strength*28:0;if(lamp)e.lantern.position.set(-lamp.x,lamp.y,lamp.z);const nearby=(frame.localLights||[]).sort((a,b)=>Math.hypot(a.x-focus[0],a.z-focus[2])-Math.hypot(b.x-focus[0],b.z-focus[2]));e.localLights.forEach((l,i)=>{const p=nearby[i];l.intensity=p?p.strength*12:0;if(p)l.position.set(-p.x,p.y,p.z)});e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
+    const lamp=frame.lamp;e.lantern.intensity=lamp?lamp.strength*28:0;if(lamp)e.lantern.position.set(-lamp.x,lamp.y,lamp.z);const nearby=(frame.localLights||[]).sort((a,b)=>Math.hypot(a.x-focus[0],a.y-focus[1],a.z-focus[2])-Math.hypot(b.x-focus[0],b.y-focus[1],b.z-focus[2]));e.localLights.forEach((l,i)=>{const p=nearby[i];l.intensity=p?p.strength*12:0;if(p)l.position.set(-p.x,p.y,p.z)});e.sky.u.uTime.value=t;e.sky.u.uLight.value=day*(1-night);e.sky.u.uNight.value=night;e.sky.u.uCloud.value=cloud;e.sky.u.uMist.value=weather.mist;e.sky.u.uSun.value.set(-.34,Math.max(.12,Math.sin(sunAngle)*.29),.92).normalize();
     uniforms.uTravel.value=travel;uniforms.uWet.value=weather.wetness;uniforms.uDamage.value=frame.damage||0;e.scene.environmentIntensity=(.10+weather.wetness*.70)*(1-night*.85);uniforms.uTime.value=t;uniforms.uWater.value=water&&!frame.barge?1:0;
     updateScenery(e,frame);updateRain(e,frame);e.damage=frame.damage||0;e.triangles=0;for(const b of Object.values(e.batches)){b.upload();e.triangles+=b.count/3}
     e.renderer.render(e.scene,e.camera);overlays(e,labels,d);
