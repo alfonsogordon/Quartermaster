@@ -1441,7 +1441,7 @@ if(!water&&!air&&(j.from+j.to)%3===0){let phase=(motionTime+j.from*7+j.to*4)%72;
 if(ww1&&!air&&!water){
  const phase=(motionTime+j.from*3+j.to*7)%105;
  if(phase<38&&((j.from+j.to)%2===0||front)){const x=-24+phase*1.2;if(reserveVisual(14,x,38,29))dirigible(x,32.8,38,.65,MODEL_SCALE.airship,false);}
- if(front||dest.kind==='air'||dest.kind==='airship'){const x=road(37)-14;if(reserveVisual(14,x,37,0))dirigible(x,3.8,37,.2,MODEL_SCALE.airship,true);}
+ // Grounded airships are drawn only by the actual airship station site plan.
  if(!rail&&Math.abs(destinationZ)<30&&dest.kind==='canal'&&reserveVisual(13,road(destinationZ)-12,destinationZ-5,0))canalBarge(road(destinationZ)-12,destinationZ-5,.35);
 }
 // Player model. Articulated legs and arms swing in 3D; the camera may orbit the model.
@@ -1497,7 +1497,7 @@ for(const n of neighbors){
  if(otherWater&&!water&&!['port','canal'].includes(PLACES[n.site??j.to]?.kind))continue;
  if(water&&!otherWater&&!otherAir&&n.site===null)continue;
  let x=n.x,angle=n.angle,altitude=otherAir?visualAltitude(other,n.pose,frameTime):0;
- if(!air&&mode==='airship'&&n.pose.moving&&n.site===null)altitude=Math.max(32,altitude);
+ if(!air&&mode==='airship'){if(n.pose.moving)altitude=Math.max(45,altitude);else if(PLACES[n.site]?.kind!=='airship')continue;}
  if(otherRail&&!rail)x-=11;else if(otherWater&&!water)x-=9;
  drawStaffModel(other,x,z,angle,n.pose.moving,altitude);
  const top=otherAir?altitude+(mode==='airship'?6:2.7):mode==='horse'||mode==='mule'?2.75:otherRail?3.3:other.type<=3?1.88:2.5;
