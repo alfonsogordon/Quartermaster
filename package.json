@@ -1,11 +1,11 @@
 {
   "name": "quartermaster",
-  "version": "1.0.0-alpha.20",
+  "version": "1.0.0-alpha.22",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/check.mjs",
+    "test": "node scripts/check.mjs && node scripts/alpha22-regression.mjs",
     "android:prepare": "npm run build && node scripts/prepare-android.mjs",
     "android:open": "cap open android",
     "test:browser": "node scripts/smoke.mjs"
