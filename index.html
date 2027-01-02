@@ -597,7 +597,7 @@ function sceneVisualTravel(asset,world,at=now()){
  const from=j.routeFrom??j.from,to=j.routeTo??j.to,anchor=(Math.min(from,to)+1)*300+(Math.max(from,to)+1)*7,sign=from<=to?1:-1;
  const elapsed=Math.max(0,(at-j.start)/1000),ramp=2;return anchor*sign+(elapsed-ramp*(1-Math.exp(-elapsed/ramp)))*visualSpeed(j.transportType??asset.type,j.speedBonus);
 }
-function flightAltitude(progress,moving=true){if(!moving)return 0;const u=clamp(Math.min(progress/.16,(1-progress)/.20),0,1);return 22*u*u*(3-2*u)}
+function flightAltitude(progress,moving=true,type=8){if(!moving)return 0;const balloon=transportMode(type)==='airship',roll=balloon?0:.035,u=clamp(Math.min((progress-roll)/.18,(1-progress-roll)/.22),0,1);return (balloon?22:58)*u*u*(3-2*u)}
 function staffPose(asset,w,h,at=now()){
  const j=asset.jobs[0];if(!j||at>=j.end){const loc=j?j.to:asset.at;return{point:point(loc,w,h),direction:null,moving:false,location:loc,progress:1}}
  const g=journeyGeometry(j,asset.type,w,h),progress=clamp((at-j.start)/(j.end-j.start),0,1),p=routePoint(g,progress),eps=Math.min(.085,Math.max(.001,14/(Math.max(.000001,g.length)*(MAP_WORLD_SPAN*1000/Math.min(w,h))))),before=routePoint(g,Math.max(0,progress-eps)),after=routePoint(g,Math.min(1,progress+eps)),dx=after[0]-before[0],dy=after[1]-before[1],n=Math.hypot(dx,dy)||1;
@@ -903,9 +903,9 @@ const frameTime=now(),world=sceneContext(a,frameTime,preview),stationary=!world.
 const neighbors=sharedStaffNearby(a,w,h,frameTime,preview,world),sceneA=world.edgeA,sceneB=world.edgeB,sceneSign=world.sign,ww1=s.xp<WW1_LIMIT,damage=frontDamage(world.current.point,frameTime),front=damage>.45;
 const geom=world.current.geometry,progress=world.current.progress,total=(geom?.length||1)*world.scale,projected=geom?.points.map(p=>world.local(...p)),roadCache=new Map(),road=z=>{if(water||air)return 0;if(roadCache.has(z))return roadCache.get(z);let result=0;if(geom){const target=progress*total+z;let best=null;for(let i=1;i<geom.points.length;i++){const a=projected[i-1],b=projected[i];if((z-a.z)*(z-b.z)>0||Math.abs(b.z-a.z)<1e-5)continue;const f=(z-a.z)/(b.z-a.z),along=(geom.lengths[i-1]+f*(geom.lengths[i]-geom.lengths[i-1]))*world.scale,score=Math.abs(along-target);if(!best||score<best.score)best={x:a.x+f*(b.x-a.x),score}}result=best?best.x:world.local(...routePoint(geom,progress+z/total)).x}roadCache.set(z,result);return result},heading=0,viewCam=cameraVisual(preview?"site"+a.at:a.id,t),yaw=viewCam.yaw+heading,zoom=clamp((viewCam.radius-8)/17,0,1),pitch=preview?viewCam.pitch:viewCam.pitch+(1.20-viewCam.pitch)*zoom,ry=Math.min(preview?24:18,viewCam.radius)*(airship?2.5:barge||wagon?1.8:type>=4?1.35:1);
 const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
-const focusX=preview?road(10)-9:rail?road(actorZ):actorX,focusY=preview?1.15:targetY+(air?flightAltitude(progress,!stationary):0),focusZ=preview?6:actorZ;const cam=[focusX+sy*cp*ry,focusY+sp*ry,focusZ-cy*cp*ry],right=[cy,0,sy],up=[-sp*sy,cp,sp*cy],forward=[-sy*cp,-sp,cy*cp];
+const focusX=preview?road(10)-9:rail?road(actorZ):actorX,focusY=preview?1.15:targetY+(air?flightAltitude(progress,!stationary,type):0),focusZ=preview?6:actorZ;const cam=[focusX+sy*cp*ry,focusY+sp*ry,focusZ-cy*cp*ry],right=[cy,0,sy],up=[-sp*sy,cp,sp*cy],forward=[-sy*cp,-sp,cy*cp];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cameraPoint=p=>{let q=[p[0]-cam[0],p[1]-cam[1],p[2]-cam[2]];return[dot(q,right),dot(q,up),dot(q,forward)]};
-const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=150*drawRange();let faces=[];
+const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=(air?230:150)*drawRange();let faces=[];
 const shadowFaces=[];let sceneryScope=null;
 const gpu=window.QMGraphics?.begin({w,h,d,f,cam,focus:[focusX,focusY,focusZ],weather,travel,t,water,barge,air,front,damage,road,preview,stationary,far,range:drawRange()});
 function clipPlane(points,limit,keep){let out=[];for(let i=0;i<points.length;i++){let x=points[i],y=points[(i+1)%points.length],xi=keep(x[2],limit),yi=keep(y[2],limit);if(xi)out.push(x);if(xi!==yi){let u=(limit-x[2])/(y[2]-x[2]);out.push([x[0]+(y[0]-x[0])*u,x[1]+(y[1]-x[1])*u,limit])}}return out}
@@ -1191,7 +1191,7 @@ for(let n=slot0-Math.ceil(18*range);n<=slot0+Math.ceil(18*range);n++){
  if(barge){for(const side of [-1,1]){let x=road(z)+side*(4.7+r()*.25);grass(x,z,n*31+side);if(n%3===0)bush(x+side*3,z,.55+r()*.35,r()*6);if(n%7===0)tree3(x+side*5,z,3+r()*2,n*17+side);if(n%5===0)box(x,.36,z,.17,.72,.17,['#8c7960','#65543f','#a28e70']);}
  if(n%19===0){let x=road(z)+9;box(x,.65,z,3,1.3,4,['#a99b83','#786e5b','#8c806c']);box(x,1.4,z,3.4,.22,4.4,['#827969','#625b4e','#978a76']);}}
  else if(water){if(n%13===0){let side=n%2?1:-1,x=side*(32+r()*6);box(x,.25,z,9,.5,8,['#9c9a80','#747960','#878b70']);tree3(x,z,3.5,n*19);}}
- else if(air){if(n%5===0){for(const side of [-1,1]){let x=side*(9+r()*15);tree3(x,z,3+r()*2,n*23+side);if(n%10===0)box(x+side*4,.8,z,3,1.6,3,['#c0ae91','#8c7964','#a8997e']);}}}
+ else if(air){for(const side of [-1,1]){const x=side*(13+r()*15);if(n%2===0){tree3(x,z,3+r()*2,n*23+side);bush(x+side*3,z,.7+r()*.5,r()*6)}if(n%7===0){building(x+side*9,z,'farm');tree3(x+side*15,z+3,4,n*37+side)}if(n%3===0){box(side*10,.42,z,.12,.84,.12,['#a08c6c','#71634e','#88765c']);box(side*10,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}}
  else if(rail){if(n%6===0){let x=road(z)+3.2;post(x,z);box(x,.42,z,.38,.84,.38,['#9a927b','#676456','#817b68']);}}
  else if(n%4===0){for(const side of [-1,1]){let x=road(z)+side*5;box(x,.45,z,.12,.9,.12,['#a08c6c','#71634e','#88765c']);box(x,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}
 }
@@ -1234,6 +1234,11 @@ if(rail||railSight){
  for(let n=Math.floor((travel-75)/14);n<=Math.ceil((travel+100)/14);n++){const zz=n*14-travel,xx=road(zz)+offset+3.2;box(xx,2.05,zz,.14,4.1,.14,wood);box(xx,3.75,zz,.95,.10,.12,wood);for(const dx of [-.38,0,.38]){box(xx+dx,3.87,zz,.10,.15,.10,white);const next=road(zz+14)+offset+3.2;line3([xx+dx,3.95,zz],[next+dx,3.95,zz+14],.009,'#54554b')}}
  for(let n=Math.floor((travel-60)/70);n<=Math.ceil((travel+85)/70);n++){const zz=n*70-travel+8,xx=road(zz)+offset-2.0;box(xx,1.75,zz,.14,3.5,.14,white);box(xx,3.12,zz,.18,.18,.18,metal);box(xx-.52,3.12,zz,1.05,.19,.10,['#a94e40','#733b31','#8e4236']);box(xx-.67,3.12,zz-.06,.16,.19,.025,white);box(xx,2.68,zz,.20,.25,.20,metal);if(blackoutLight()>.01)lampGlow(xx,2.68,zz+.13,blackoutLight()*.65);}
  if(rail&&stationary){const zz=actorZ,xx=road(zz)+2.45;for(let k=-4;k<=4;k++){const pz=zz+k*2.2,px=road(pz)+2.45,aa=Math.atan2(road(pz+.5)-road(pz-.5),1);box(px,.24,pz,2.4,.48,2.21,brick,aa);box(px,.51,pz,2.48,.08,2.21,white,aa);}building(road(zz)+5.1,zz+3,'rail');building(road(zz)+5.1,zz-5,'rail');const sx=road(zz+11)-3.6;box(sx,.78,zz+11,2.1,1.56,2.4,brick);box(sx,2.02,zz+11,2.25,.92,2.55,wood);box(sx,2.56,zz+11,2.5,.16,2.8,metal);for(const dz of [-.8,0,.8])box(sx+1.14,2.08,zz+11+dz,.03,.52,.61,white);for(let n=0;n<5;n++)box(xx+.65,.78,zz-6+n*.72,.56,.46,.58,wood);}
+}
+// Grass aerodrome during the ground roll and approach, with period sheds.
+if(air&&!airship&&(!world.current.moving||progress<.22||progress>.74)){
+ const ground=['#a5a17a','#777d59','#8d9168'],wood=['#9d8a6b','#65543f','#807054'],roof=['#8b8170','#5d584e','#746b5d'],end=stationary?actorZ:progress<.22?actorZ-progress*total:actorZ+(1-progress)*total;
+ if(Math.abs(end-actorZ)<160){add([[-5,.018,end-28],[5,.018,end-28],[5,.018,end+28],[-5,.018,end+28]],ground[0]);for(const side of [-1,1])for(let n=-3;n<=3;n++)box(side*4.6,.13,end+n*7,.18,.26,.18,wood);for(const side of [-1,1]){const xx=side*9;box(xx,1.5,end-10,5,3,7,wood);box(xx,3.1,end-10,5.4,.24,7.4,roof);box(xx,1.1,end-6.48,3.4,2.2,.04,roof)}}
 }
 if(railSight){const z=ambientTrainZ(motionTime,sceneA,sceneB);if(z!==null)freight(z)}
 const dest=PLACES[j.to],locZ=destinationZ;
@@ -1298,14 +1303,14 @@ for(const n of neighbors){
  const other=n.asset,mode=transportMode(other.type),otherAir=isAir(other.type),otherWater=isWater(other.type),otherRail=mode==='rail',z=n.z;
  if(otherWater&&!water&&!['port','canal'].includes(PLACES[n.site??j.to]?.kind))continue;
  if(water&&!otherWater&&!otherAir&&n.site===null)continue;
- let x=n.x,angle=n.angle,altitude=otherAir?flightAltitude(n.pose.progress,n.pose.moving):0;
+ let x=n.x,angle=n.angle,altitude=otherAir?flightAltitude(n.pose.progress,n.pose.moving,other.type):0;
  if(otherRail&&!rail)x-=11;else if(otherWater&&!water)x-=9;
  drawStaffModel(other,x,z,angle,n.pose.moving,altitude);
  const top=otherAir?altitude+(mode==='airship'?4.7:2.7):mode==='horse'||mode==='mule'?2.75:otherRail?3.3:other.type<=3?1.88:2.5;
  const q=cameraPoint([x,top,z]);
  if(q[2]>1.5&&q[2]<64){const p=screen(q);if(p[0]>24*d&&p[0]<w-24*d&&p[1]>70*d&&p[1]<h*.83)nameLabels.push({name:other.crew,x:p[0],y:p[1],depth:q[2]})}
 }
-if(!preview){drawStaffModel(a,rail?road(actorZ):actorX,actorZ,heading,!stationary,air?flightAltitude(progress,!stationary):0);}
+if(!preview){drawStaffModel(a,rail?road(actorZ):actorX,actorZ,heading,!stationary,air?flightAltitude(progress,!stationary,type):0);}
 
 const models=faces;faces=shadowFaces;flush(false);faces=models;flush();
 if(gpu&&window.QMGraphics.render(nameLabels))return;
