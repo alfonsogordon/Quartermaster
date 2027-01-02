@@ -15,7 +15,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message || '', '[publish-verified-alpha22]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +26,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - name: Verify Android SDK 35
         shell: bash
         run: |
@@ -61,7 +61,7 @@ jobs:
             echo "QM_MODE=signed-staged" >> "$GITHUB_ENV"
           else
             echo "QM_MODE=local-sign" >> "$GITHUB_ENV"
-            echo "::error::Existing Android signing secrets required for Alpha 22."
+            echo "::error::Existing Android signing secrets required for Alpha 24."
             exit 1
           fi
       - run: node scripts/prepare-android.mjs
@@ -69,7 +69,12 @@ jobs:
       - name: Assemble Android package
         if: env.QM_MODE != 'signed-staged'
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon; then exit 0; fi
+            sleep $((attempt * 30))
+          done
+          exit 1
       - name: Prepare offline signing input
         if: env.QM_MODE == 'local-sign'
         run: |
@@ -104,7 +109,7 @@ jobs:
           unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
           unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - dist/graphics-v1.bundle.js
           cp "$APK" dist/TheSupplyCorps-alpha.apk
-          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 22: world clearance, career balance, staff ranks and lighting.",commit:process.env.GITHUB_SHA}))'
+          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 24: airship clearance, mounted animation and road vehicle geometry.",commit:process.env.GITHUB_SHA}))'
       - uses: actions/upload-artifact@v4
         if: env.QM_MODE != 'local-sign'
         with:
@@ -131,7 +136,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
           APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
-          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 22: world clearance, career balance, staff ranks and lighting.",commit:process.env.GITHUB_SHA}))'
+          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 24: airship clearance, mounted animation and road vehicle geometry.",commit:process.env.GITHUB_SHA}))'
       - name: Compose Pages without changing main
         if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         run: |
@@ -174,81 +179,6 @@ jobs:
           name: TheSupplyCorps-V1-Web
           path: verified-web
       - name: Verify published web and signed Android bytes
-        run: |
-          set -euo pipefail
-          base='https://alfonsogordon.github.io/Quartermaster/alpha'
-          for attempt in {1..24}; do
-            if curl -fsSL "$base/version.json?commit=$GITHUB_SHA" -o live-version.json && cmp -s verified-web/version.json live-version.json; then break; fi
-            sleep 5
-          done
-          cmp verified-web/version.json live-version.json
-          curl -fsSL "$base/index.html?commit=$GITHUB_SHA" -o live-index.html
-          cmp verified-web/index.html live-index.html
-          curl -fsSL "$base/TheSupplyCorps-alpha.apk?commit=$GITHUB_SHA" -o live.apk
-          cmp verified-web/TheSupplyCorps-alpha.apk live.apk
-          sha256sum live.apk
-
-# Publish validated Alpha 22 candidate.
-
-  publish_verified_alpha22:
-    if: github.ref == 'refs/heads/development/v1-graphics-android' && contains(github.event.head_commit.message || '', '[publish-verified-alpha22]')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Confirm exactly the tested game source
-        run: |
-          git diff --exit-code dd170aac4cd3196a13fa9ec5c332e3adea10f4f6 HEAD -- . ':!.github/workflows/android-v1.yml'
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 53230596774
-          name: TheSupplyCorps-V1-Web
-          path: verified-web
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 53230596774
-          name: TheSupplyCorps-V1-Android-alpha
-          path: verified-android
-      - name: Verify previously signed and regression-tested artifacts
-        run: |
-          set -euo pipefail
-          node -e 'const v=require("./verified-web/version.json"); if(v.version!=="1.0.0-alpha.22"||v.webVersion!==v.version||v.commit!=="dd170aac4cd3196a13fa9ec5c332e3adea10f4f6"||!v.persistentSigning) process.exit(1)'
-          APK="$(find verified-android -name TheSupplyCorps-alpha.apk -type f)"
-          cmp "$APK" verified-web/TheSupplyCorps-alpha.apk
-          grep -qi 'certificate SHA-256 digest: d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e' "$(find verified-android -name apk-signature.txt)"
-          grep -q "name='com.alfonsogordon.quartermaster.alpha4'" "$(find verified-android -name apk-package.txt)"
-          grep -q "versionCode='22'" "$(find verified-android -name apk-package.txt)"
-          unzip -p "$APK" assets/public/index.html | cmp - verified-web/index.html
-          unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - verified-web/graphics-v1.bundle.js
-          sha256sum "$APK"
-      - name: Compose Pages without modifying main
-        run: |
-          git fetch --depth=1 origin main
-          mkdir -p pages
-          git archive FETCH_HEAD | tar -x -C pages
-          rm -rf pages/.github
-          mkdir -p pages/alpha
-          cp -a verified-web/. pages/alpha/
-          touch pages/.nojekyll
-          test -f pages/index.html
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: pages
-      - name: Deploy verified artifacts
-        id: deployment
-        uses: actions/deploy-pages@v4
-      - name: Verify live game and APK byte for byte
         run: |
           set -euo pipefail
           base='https://alfonsogordon.github.io/Quartermaster/alpha'
