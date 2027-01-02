@@ -1473,7 +1473,7 @@ else if(type===2||type===3){
   if(!motor){part(side*.18,fy-.06,fz,.16,.028,.065,metal);rod(side*.10,.44,bracket,fy,fz,.035,chrome)}
  }}else{part(.17,.22,-.09,.045,.45,.045,metal,-.14)}
 }
-else if(mounted||mule){horse(actorX,actorZ,heading,!stationary,phase,true,mule,bonus);if(mounted){if(!parked){part(0,1.60,0,.42,.12,.48,parcel);const T=actorTransform(actorX,actorZ,heading,altitude),bounce=stationary?0:Math.abs(Math.sin(t*5.3*pace+phase))*.028;part(0,1.966+bounce,0,.39,.48,.26,uniform);part(0,2.30+bounce,0,.25,.25,.25,skin);part(0,2.455+bounce,0,.30,.10,.31,uniform);part(0,2.410+bounce,.135,.27,.035,.14,uniform);for(const side of [-1,1]){const hip=[side*.15,1.73+bounce,0],knee=[side*.33,1.53,.17],foot=[side*.31,1.15,.04],shoulder=[side*.18,2.15+bounce,0],elbow=[side*.235,1.93,.23],hand=[side*.15,1.91,.47];blockLimb(T,hip,knee,.145,.17,pants);blockLimb(T,knee,foot,.145,.17,pants);part(side*.31,1.14,.10,.14,.14,.24,boot);blockLimb(T,shoulder,elbow,.135,.14,uniform);blockLimb(T,elbow,hand,.135,.14,uniform);part(...hand,.115,.105,.12,skin);limbMesh(T,hand,[side*.09,1.79,1.20],.011,.009,boot,5)}}}else{for(const side of [-1,1])part(side*.43,1.19,0,.29,.55,.76,parcel);if(!parked)humanMesh({...person,type:0},actorX+.9,actorZ-.3,heading,!stationary,phase,altitude,{resting:true})}}
+else if(mounted||mule){horse(actorX,actorZ,heading,!stationary,phase,true,mule,bonus);if(mounted){if(!parked){const T=actorTransform(actorX,actorZ,heading,altitude),bounce=stationary?0:Math.abs(Math.sin(t*5.3*visualExperience(bonus)+phase))*.028;part(0,1.60+bounce,0,.42,.12,.48,parcel);part(0,1.966+bounce,0,.39,.48,.26,uniform);part(0,2.30+bounce,0,.25,.25,.25,skin);part(0,2.455+bounce,0,.30,.10,.31,uniform);part(0,2.410+bounce,.135,.27,.035,.14,uniform);for(const side of [-1,1]){const hip=[side*.15,1.73+bounce,0],knee=[side*.33,1.53+bounce,.17],foot=[side*.31,1.15+bounce,.04],shoulder=[side*.18,2.15+bounce,0],elbow=[side*.235,1.93+bounce,.23],hand=[side*.15,1.91+bounce,.47];blockLimb(T,hip,knee,.145,.17,pants);blockLimb(T,knee,foot,.145,.17,pants);part(side*.31,1.14+bounce,.10,.14,.14,.24,boot);blockLimb(T,shoulder,elbow,.135,.14,uniform);blockLimb(T,elbow,hand,.135,.14,uniform);part(...hand,.115,.105,.12,skin);limbMesh(T,hand,[side*.09,1.79+bounce,1.20],.011,.009,boot,5)}}}else{for(const side of [-1,1])part(side*.43,1.19,0,.29,.55,.76,parcel);if(!parked)humanMesh({...person,type:0},actorX+.9,actorZ-.3,heading,!stationary,phase,altitude,{resting:true})}}
 else if(wagon){cart(actorX,actorZ,heading,!stationary,!parked,bonus,person)}
 else if(airship){dirigible(actorX,altitude+3.8,actorZ,heading,1.35,!moving,moving,person)}
 else if(barge){canalBarge(actorX,actorZ,heading,1.2,moving,person.jobs[0]?.name||'',person)}
@@ -1497,6 +1497,7 @@ for(const n of neighbors){
  if(otherWater&&!water&&!['port','canal'].includes(PLACES[n.site??j.to]?.kind))continue;
  if(water&&!otherWater&&!otherAir&&n.site===null)continue;
  let x=n.x,angle=n.angle,altitude=otherAir?visualAltitude(other,n.pose,frameTime):0;
+ if(!air&&mode==='airship'&&n.pose.moving&&n.site===null)altitude=Math.max(32,altitude);
  if(otherRail&&!rail)x-=11;else if(otherWater&&!water)x-=9;
  drawStaffModel(other,x,z,angle,n.pose.moving,altitude);
  const top=otherAir?altitude+(mode==='airship'?6:2.7):mode==='horse'||mode==='mule'?2.75:otherRail?3.3:other.type<=3?1.88:2.5;
