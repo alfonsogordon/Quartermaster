@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: quartermaster-alpha
+  group: quartermaster-alpha-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -94,9 +94,9 @@ jobs:
           if [[ "$QM_MODE" == 'ci-sign' ]]; then
             EXPECTED_CERT="$(keytool -exportcert -keystore "$QM_SIGNING_FILE" -storepass:env QM_SIGNING_PASSWORD -alias "$QM_SIGNING_ALIAS" | sha256sum | cut -d' ' -f1)"
             grep -Fqi "certificate SHA-256 digest: $EXPECTED_CERT" apk-signature.txt
-            grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+            grep -qi "certificate SHA-256 digest: d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e" apk-signature.txt
           else
-            grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+            grep -qi "certificate SHA-256 digest: d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e" apk-signature.txt
           fi
           EXPECTED_CODE="$(node -p 'require("./package.json").version.split(".").at(-1)')"
           grep -q "versionCode='$EXPECTED_CODE'" apk-package.txt
@@ -126,7 +126,7 @@ jobs:
         run: |
           curl --fail --location --retry 3 'https://alfonsogordon.github.io/Quartermaster/alpha/TheSupplyCorps-alpha.apk' -o dist/TheSupplyCorps-alpha.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/TheSupplyCorps-alpha.apk | tee apk-signature.txt
-          grep -qi "certificate SHA-256 digest: cef840b9942c29c102c5ad3fc757e3263d13de2df8d68b555cb0cbf27beb6370" apk-signature.txt
+          grep -qi "certificate SHA-256 digest: d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e" apk-signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
           APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
