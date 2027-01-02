@@ -7,11 +7,20 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     private String pendingStaff;
+    QMBundleStore bundles;
     @Override public void onCreate(Bundle state) {
         pendingStaff=getIntent().getStringExtra("qm_staff");
         registerPlugin(QMWidgetPlugin.class);
         registerPlugin(QMUpdaterPlugin.class);
+        try {
+            bundles=new QMBundleStore(this);
+            java.io.File content=bundles.boot();
+            if(content!=null)bridgeBuilder.setServerPath(new com.getcapacitor.ServerPath(com.getcapacitor.ServerPath.PathType.BASE_PATH,content.getAbsolutePath()));
+        } catch(Exception e){android.util.Log.w("QMUpdates","Using bundled game",e);bundles=null;}
         super.onCreate(state); immersive();
+        if(bundles!=null&&bundles.trial())new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
+            if(!isFinishing()&&!isDestroyed()&&bundles.trial())try{bundles.rollback();recreate();}catch(Exception e){android.util.Log.w("QMUpdates","Rollback failed",e);}
+        },45000);
     }
     synchronized String consumeStaff(){String id=pendingStaff;pendingStaff=null;return id;}
     @Override protected void onNewIntent(Intent intent){

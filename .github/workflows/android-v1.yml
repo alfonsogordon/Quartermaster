@@ -7,9 +7,9 @@ on:
         type: boolean
         default: true
   push:
-    branches: [development/v1-graphics-android, development/alpha20-polish, development/alpha22-world-career-command]
+    branches: [development/v1-graphics-android, development/alpha20-polish, development/alpha22-world-career-command, development/alpha26-seamless-updates]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: quartermaster-alpha-${{ github.ref }}
   cancel-in-progress: false
@@ -60,7 +60,7 @@ jobs:
             echo "QM_MODE=signed-staged" >> "$GITHUB_ENV"
           else
             echo "QM_MODE=local-sign" >> "$GITHUB_ENV"
-            echo "::error::Existing Android signing secrets required for Alpha 25."
+            echo "::error::Existing Android signing secrets required for Alpha 26."
             exit 1
           fi
       - run: node scripts/prepare-android.mjs
@@ -108,7 +108,73 @@ jobs:
           unzip -p "$APK" assets/public/index.html | cmp - dist/index.html
           unzip -p "$APK" assets/public/graphics-v1.bundle.js | cmp - dist/graphics-v1.bundle.js
           cp "$APK" dist/TheSupplyCorps-alpha.apk
-          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 25: original wheel track, wheel well clearance and overhead airships.",commit:process.env.GITHUB_SHA}))'
+          node -e 'const fs=require("fs"); const v=require("./package.json").version; fs.writeFileSync("dist/version.json",JSON.stringify({version:v,webVersion:v,persistentSigning:true,changelog:"Alpha 26: verified downloadable game updates, offline fallback and rollback.",commit:process.env.GITHUB_SHA}))'
+      - name: Sign content and archive Alpha 25
+        run: |
+          set -euo pipefail
+          node scripts/content-release.mjs
+          mkdir -p dist/archive/alpha25
+          base=https://alfonsogordon.github.io/Quartermaster/alpha
+          for f in version.json index.html graphics-v1.bundle.js TheSupplyCorps-alpha.apk; do
+            curl -fsSL --retry 3 "$base/archive/alpha25/$f" -o "dist/archive/alpha25/$f" || curl -fsSL --retry 3 "$base/$f" -o "dist/archive/alpha25/$f"
+          done
+          (cd dist/archive/alpha25; sha256sum -c <<'SUMS'
+          3d8f0160092c3c46f1f7242d1749390eb616e56fd83a563f24776620240cd131  TheSupplyCorps-alpha.apk
+          7b686983e051325da49c9347d6bed302f2c19aef5411592280677bacfdf2f231  graphics-v1.bundle.js
+          4497c291b25b1b2aeb7b12ad756219693cfb044805272f459278a88d7cacd4a4  index.html
+          6235c954dca11476ea8856ec354db0b33e6803259eb1a7963ea1e0161b00ac9d  version.json
+          SUMS
+          )
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/archive/alpha25/TheSupplyCorps-alpha.apk | grep -qi d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e
+          git fetch --depth=1 origin backup/alpha25-before-alpha26
+          test "$(git rev-parse FETCH_HEAD)" = 5cf54a00f758fcc0157e843971fe127cd6e81180
+          mkdir -p rollback25
+          git archive FETCH_HEAD | tar -x -C rollback25
+          ln -s "$PWD/node_modules" rollback25/node_modules
+          (
+            cd rollback25
+            node -e 'const fs=require("fs");const p=require("./package.json");p.version="1.0.0-alpha.27";fs.writeFileSync("package.json",JSON.stringify(p));'
+            sed -i "s/ALPHA_VERSION='1.0.0-alpha.25'/ALPHA_VERSION='1.0.0-alpha.27'/" index.html
+            npm run android:prepare
+            cd android
+            for attempt in 1 2 3; do
+              if ./gradlew assembleDebug --no-daemon; then exit 0; fi
+              sleep $((attempt * 20))
+            done
+            exit 1
+          )
+          cp rollback25/android/app/build/outputs/apk/debug/app-debug.apk dist/archive/alpha25/TheSupplyCorps-Alpha25-Rollback.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/archive/alpha25/TheSupplyCorps-Alpha25-Rollback.apk | grep -qi d1fd9449df01168548f716783bda2b12d347ead7de79ea381b7238905d30e19e
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/archive/alpha25/TheSupplyCorps-Alpha25-Rollback.apk > rollback-badging.txt
+          grep -q "name='com.alfonsogordon.quartermaster.alpha4' versionCode='27'" rollback-badging.txt
+          (cd dist/archive/alpha25; sha256sum *.apk *.html *.js version.json > SHA256SUMS)
+      - name: Prepare signed Android test fixture
+        run: |
+          mkdir -p android/app/src/androidTest/assets/fixture
+          QM_TEST_FIXTURE=1 QM_CONTENT_VERSION=28 QM_MIN_NATIVE=26 QM_NATIVE_VERSION=26 QM_CONTENT_DEST=android/app/src/androidTest/assets/fixture node scripts/content-release.mjs
+          cd android
+          ./gradlew assembleDebugAndroidTest --no-daemon
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Signed APK upgrades, offline startup, interrupted content and rollback
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: node scripts/android-upgrade-test.mjs
+      - name: Create durable Alpha 25 recovery release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view alpha25-before-alpha26 >/dev/null 2>&1; then
+            gh release create alpha25-before-alpha26 --target 5cf54a00f758fcc0157e843971fe127cd6e81180 --title "Alpha 25 recovery archive" --notes "Exact Alpha 25 web/APK and signed version-code 27 rollback. Install over Alpha 26 without uninstalling."
+          fi
+          gh release upload alpha25-before-alpha26 dist/archive/alpha25/* --clobber
       - uses: actions/upload-artifact@v4
         if: env.QM_MODE != 'local-sign'
         with:
@@ -127,7 +193,7 @@ jobs:
           name: TheSupplyCorps-V1-Preview
           path: v1-dispatch.png
       - name: Keep previous signed Android release while web is updated
-        if: env.QM_MODE == 'local-sign' && (github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)))
+        if: env.QM_MODE == 'local-sign' && (github.ref == 'refs/heads/development/alpha26-seamless-updates' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)))
         run: |
           curl --fail --location --retry 3 'https://alfonsogordon.github.io/Quartermaster/alpha/TheSupplyCorps-alpha.apk' -o dist/TheSupplyCorps-alpha.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/TheSupplyCorps-alpha.apk | tee apk-signature.txt
@@ -135,9 +201,9 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/TheSupplyCorps-alpha.apk | head -1 | tee apk-package.txt
           grep -q "name='com.alfonsogordon.quartermaster.alpha4'" apk-package.txt
           APK_VERSION="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" apk-package.txt)"
-          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 25: original wheel track, wheel well clearance and overhead airships.",commit:process.env.GITHUB_SHA}))'
+          APK_VERSION="$APK_VERSION" node -e 'const fs=require("fs"); if(!process.env.APK_VERSION)throw Error("Missing APK version");fs.writeFileSync("dist/version.json",JSON.stringify({version:process.env.APK_VERSION,webVersion:require("./package.json").version,persistentSigning:true,changelog:"Alpha 26: verified downloadable game updates, offline fallback and rollback.",commit:process.env.GITHUB_SHA}))'
       - name: Compose Pages without changing main
-        if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        if: github.ref == 'refs/heads/development/alpha26-seamless-updates' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         run: |
           git fetch --depth=1 origin main
           mkdir -p pages
@@ -148,11 +214,11 @@ jobs:
           touch pages/.nojekyll
           test -f pages/index.html
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        if: github.ref == 'refs/heads/development/alpha26-seamless-updates' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         with:
           path: pages
   deploy:
-    if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    if: github.ref == 'refs/heads/development/alpha26-seamless-updates' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: build
     permissions:
       pages: write
@@ -169,7 +235,7 @@ jobs:
 # Alpha 19: synchronized application and smoke-test versions.
 
   verify_live:
-    if: github.ref == 'refs/heads/development/v1-graphics-android' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    if: github.ref == 'refs/heads/development/alpha26-seamless-updates' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: deploy
     runs-on: ubuntu-latest
     steps:
@@ -190,4 +256,8 @@ jobs:
           cmp verified-web/index.html live-index.html
           curl -fsSL "$base/TheSupplyCorps-alpha.apk?commit=$GITHUB_SHA" -o live.apk
           cmp verified-web/TheSupplyCorps-alpha.apk live.apk
+          for f in graphics-v1.bundle.js updates/manifest.json updates/manifest.sig updates/26/index.html updates/26/graphics-v1.bundle.js archive/alpha25/TheSupplyCorps-alpha.apk archive/alpha25/TheSupplyCorps-Alpha25-Rollback.apk archive/alpha25/index.html archive/alpha25/graphics-v1.bundle.js archive/alpha25/version.json archive/alpha25/SHA256SUMS; do
+            curl -fsSL "$base/$f?commit=$GITHUB_SHA" -o live-file
+            cmp "verified-web/$f" live-file
+          done
           sha256sum live.apk

@@ -28,6 +28,7 @@ if(!style.includes('windowSplashScreenAnimatedIcon')){
 await writeFile(styles,style);
 await cp('native/android/java',dir+'/java',{recursive:true});
 await cp('native/android/res',dir+'/res',{recursive:true});
+if(existsSync('native/tests'))await cp('native/tests','android/app/src/androidTest/java',{recursive:true});
 xml=await readFile(manifest,'utf8');
 if(!xml.includes('DispatchWidget'))xml=xml.replace('</application>',`<receiver android:name=".DispatchWidget" android:exported="false">
     <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>

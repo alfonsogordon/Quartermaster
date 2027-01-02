@@ -20,6 +20,36 @@ import javax.net.ssl.HttpsURLConnection;
 public class QMUpdaterPlugin extends Plugin {
     private static final String APK="https://alfonsogordon.github.io/Quartermaster/alpha/TheSupplyCorps-alpha.apk";
     private final AtomicBoolean running=new AtomicBoolean(false);
+    private QMBundleStore store(){return ((MainActivity)getActivity()).bundles;}
+    @PluginMethod public void contentCheck(PluginCall call){
+        QMBundleStore b=store();if(b==null){call.reject("Content updater unavailable");return;}
+        if(!running.compareAndSet(false,true)){call.reject("Update already running");return;}
+        new Thread(()->{
+            try{
+                final long[] last={0};
+                org.json.JSONObject result=b.checkAndStage((done,total)->{
+                    long now=System.currentTimeMillis();if(done!=total&&now-last[0]<200)return;last[0]=now;
+                    JSObject p=new JSObject();p.put("done",done);p.put("total",total);notifyListeners("contentProgress",p);
+                });
+                call.resolve(new JSObject(result.toString()));
+            }catch(Exception e){call.reject(e.getMessage(),e);}finally{running.set(false);}
+        },"qm-content-update").start();
+    }
+    @PluginMethod public void contentStatus(PluginCall call){
+        QMBundleStore b=store();if(b==null){call.reject("Content updater unavailable");return;}
+        JSObject result=new JSObject();result.put("nativeVersion",b.nativeVersion);result.put("activeVersion",Math.max(b.active(),b.nativeVersion));result.put("stagedVersion",b.staged());result.put("canRollback",b.active()!=0);call.resolve(result);
+    }
+    @PluginMethod public void contentHealthy(PluginCall call){
+        try{QMBundleStore b=store();if(b!=null)b.healthy(call.getInt("version",0));call.resolve();}catch(Exception e){call.reject(e.getMessage(),e);}
+    }
+    @PluginMethod public void contentApply(PluginCall call){
+        QMBundleStore b=store();if(b==null||b.staged()==0||running.get()){call.reject("No staged update available");return;}
+        call.resolve();getActivity().runOnUiThread(()->getActivity().recreate());
+    }
+    @PluginMethod public void contentRollback(PluginCall call){
+        try{QMBundleStore b=store();if(b==null||running.get())throw new IOException("Updater busy or unavailable");b.rollback();call.resolve();getActivity().runOnUiThread(()->getActivity().recreate());}
+        catch(Exception e){call.reject(e.getMessage(),e);}
+    }
     private static long version(PackageInfo p){
         return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;
     }
