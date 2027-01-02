@@ -186,3 +186,5 @@ jobs:
           curl -fsSL "$base/TheSupplyCorps-alpha.apk?commit=$GITHUB_SHA" -o live.apk
           cmp verified-web/TheSupplyCorps-alpha.apk live.apk
           sha256sum live.apk
+
+# Publish validated Alpha 22 candidate.
