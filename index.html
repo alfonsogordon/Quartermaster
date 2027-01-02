@@ -583,7 +583,7 @@ for(const a of nodes)for(const b of nodes.filter(n=>n!==a).sort((b,c)=>dist(a,b)
 const joined=new Set([nodes[0]]);while(joined.size<nodes.length){let best=null;for(const a of joined)for(const b of nodes)if(!joined.has(b)&&(!best||dist(a,b)<best[2]))best=[a,b,dist(a,b)];if(!best)break;add(best[0],best[1]);joined.add(best[1])}routeMemo.clear();return graphMemo={key,edges,adj,dist}}
 function routeNodes(from,to,type){if(from===to)return [from,to];if(transportMode(type)==='barge'){const nodes=visiblePlaces().filter(({p})=>p.kind==='canal'||p.kind==='port').map(({i})=>i).sort((a,b)=>PLACES[a].wy-PLACES[b].wy||PLACES[a].wx-PLACES[b].wx);if(nodes.length<2)return [from,to];const nearest=id=>nodes.reduce((best,n)=>Math.hypot(PLACES[n].wx-PLACES[id].wx,PLACES[n].wy-PLACES[id].wy)<Math.hypot(PLACES[best].wx-PLACES[id].wx,PLACES[best].wy-PLACES[id].wy)?n:best,nodes[0]),a=nodes.indexOf(nearest(from)),b=nodes.indexOf(nearest(to)),between=a<=b?nodes.slice(a,b+1):nodes.slice(b,a+1).reverse();return [from,...between,to].filter((n,i,all)=>!i||n!==all[i-1])}if(isAir(type)||isWater(type))return [from,to];const net=roadNetwork(),key=[from,to,type].join(':');if(routeMemo.has(key))return routeMemo.get(key);const costs=new Map([[from,0]]),prev=new Map(),left=new Set(net.adj.keys());while(left.size){let a=[...left].sort((a,b)=>(costs.get(a)??Infinity)-(costs.get(b)??Infinity))[0];if(!costs.has(a)||a===to)break;left.delete(a);for(const b of net.adj.get(a)||[]){const n=costs.get(a)+net.dist(a,b);if(n<(costs.get(b)??Infinity)){costs.set(b,n);prev.set(b,a)}}}let route=[to];while(route[0]!==from&&prev.has(route[0]))route.unshift(prev.get(route[0]));if(route[0]!==from)route=[from,to];routeMemo.set(key,route);return route}
 let geometryMemo=new Map(),geometryKey='';
-function routeGeometry(from,to,type,w,h,fixedNodes=null){const network=roadNetwork(),key=network.key; if(key!==geometryKey){geometryKey=key;geometryMemo.clear()}const id=[from,to,type,w,h,fixedNodes?.join(',')||'auto'].join(':');if(geometryMemo.has(id))return geometryMemo.get(id);if(geometryMemo.size>400)geometryMemo.clear();const nodes=fixedNodes||routeNodes(from,to,type),points=[],lengths=[];let length=0;for(let k=1;k<nodes.length;k++)for(let i=k===1?0:1;i<=24;i++){const p=curve(nodes[k-1],nodes[k],i/24,w,h);if(points.length)length+=Math.hypot(p[0]-points.at(-1)[0],p[1]-points.at(-1)[1]);points.push(p);lengths.push(length)}const geo={points,lengths,length};geometryMemo.set(id,geo);return geo}
+function routeGeometry(from,to,type,w,h,fixedNodes=null){const network=roadNetwork(),key=network.key; if(key!==geometryKey){geometryKey=key;geometryMemo.clear()}const id=[from,to,type,w,h,fixedNodes?.join(',')||'auto'].join(':');if(geometryMemo.has(id))return geometryMemo.get(id);if(geometryMemo.size>400)geometryMemo.clear();const nodes=isAir(type)?[from,to]:(fixedNodes||routeNodes(from,to,type)),points=[],lengths=[];let length=0;for(let k=1;k<nodes.length;k++)for(let i=k===1?0:1;i<=24;i++){const p=isAir(type)?(()=>{const a=point(nodes[k-1],w,h),b=point(nodes[k],w,h),f=i/24;return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]})():curve(nodes[k-1],nodes[k],i/24,w,h);if(points.length)length+=Math.hypot(p[0]-points.at(-1)[0],p[1]-points.at(-1)[1]);points.push(p);lengths.push(length)}const geo={points,lengths,length};geometryMemo.set(id,geo);return geo}
 function routePoint(g,t){const u=t*g.length,p=g.points,l=g.lengths;if(!g.length)return p[0];let i=1;while(i<l.length-1&&l[i]<u)i++;const f=(u-l[i-1])/(l[i]-l[i-1]||1);return [p[i-1][0]+(p[i][0]-p[i-1][0])*f,p[i-1][1]+(p[i][1]-p[i-1][1])*f]}
 const reverseGeometryMemo=new WeakMap();
 function journeyGeometry(j,type,w,h){if(!j.returning)return routeGeometry(j.from,j.to,type,w,h,j.pathNodes);const base=routeGeometry(j.routeFrom,j.routeTo,type,w,h,j.pathNodes),memo=reverseGeometryMemo.get(base)||new Map(),fraction=clamp(j.routeStartProgress,0,1);if(memo.has(fraction))return memo.get(fraction);const points=[routePoint(base,fraction)],lengths=[0];let length=0;for(let i=base.points.length-1;i>=0;i--){if(base.lengths[i]>=base.length*fraction)continue;const point=base.points[i],prior=points.at(-1);length+=Math.hypot(point[0]-prior[0],point[1]-prior[1]);points.push(point);lengths.push(length)}const g={points,lengths,length};memo.set(fraction,g);reverseGeometryMemo.set(base,memo);return g}
@@ -905,7 +905,7 @@ const geom=world.current.geometry,progress=world.current.progress,total=(geom?.l
 const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
 const focusX=preview?road(10)-9:rail?road(actorZ):actorX,focusY=preview?1.15:targetY+(air?flightAltitude(progress,!stationary,type):0),focusZ=preview?6:actorZ;const cam=[focusX+sy*cp*ry,focusY+sp*ry,focusZ-cy*cp*ry],right=[cy,0,sy],up=[-sp*sy,cp,sp*cy],forward=[-sy*cp,-sp,cy*cp];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cameraPoint=p=>{let q=[p[0]-cam[0],p[1]-cam[1],p[2]-cam[2]];return[dot(q,right),dot(q,up),dot(q,forward)]};
-const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=(air?230:150)*drawRange();let faces=[];
+const screen=p=>[w*.5+p[0]*f/p[2],h*.44-p[1]*f/p[2]],near=.27,far=(air?480:150)*drawRange();let faces=[];
 const shadowFaces=[];let sceneryScope=null;
 const gpu=window.QMGraphics?.begin({w,h,d,f,cam,focus:[focusX,focusY,focusZ],weather,travel,t,water,barge,air,front,damage,road,preview,stationary,far,range:drawRange()});
 function clipPlane(points,limit,keep){let out=[];for(let i=0;i<points.length;i++){let x=points[i],y=points[(i+1)%points.length],xi=keep(x[2],limit),yi=keep(y[2],limit);if(xi)out.push(x);if(xi!==yi){let u=(limit-x[2])/(y[2]-x[2]);out.push([x[0]+(y[0]-x[0])*u,x[1]+(y[1]-x[1])*u,limit])}}return out}
@@ -929,7 +929,7 @@ const rearCols=['#788664','#80906b','#74815f','#87936f'],mudCols=['#77705e','#79
 const groundCols=water&&!barge?['#6a9295','#729b9c','#789d9d','#719599']:air?['#8b9c84','#96a58f','#899983','#9bab92']:ww1?(weather.season==='Winter'?['#96978d','#aaa99d','#8f9187','#b1b1a3']:warGround):weather.season==='Winter'?['#b9c0b5','#c5cbbf','#b1b9ac','#bec5ba']:weather.season==='Autumn'?['#827b63','#8b8168','#968c70','#857c63']:weather.season==='Spring'?['#788467','#81906e','#879374','#758369']:['#737b63','#7e866c','#838a70','#79816a'];
 const roadCols=(ww1?['#8a7b67','#8e7f6b','#887965','#8c7d69']:['#a28f78','#a8957e','#ad9980','#a5927a']).map((c,i)=>mixColor(c,ww1?['#62564b','#64584c','#60554a','#63574b'][i]:['#887968','#8d7e6d','#928272','#8a7a69'][i],wet)),rutColor=mixColor('#6b5c4d','#403a33',wet),puddleColor=mixColor('#655849','#a6aca6',wet);
 const band=(z1,z2,x1,x2,y,c,alpha=1)=>{const a=road(z1),b=road(z2);add([[a+x1,y,z1],[a+x2,y,z1],[b+x2,y,z2],[b+x1,y,z2]],c,alpha)};
-for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
+if(!air)for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=(n+1)*segment-travel,r1=road(z1),r2=road(z2),rng=rand(((sceneSign<0?-n-1:n)+100000)*7919),tint=Math.floor(rng()*4);
  faces=terrainFaces;
  for(let k=-4;k<4;k++){const x1=k*24*range,x2=(k+1)*24*range,c=groundCols[(tint+(k+20)*3)%4];band(z1,z2,x1,x2,-.025,c)}
@@ -954,12 +954,27 @@ for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  }
  if(rail||railSight){const centers=rail?[0]:[-11];for(const x of centers){faces=roadFaces;band(z1,z2,x-1.15,x+1.15,.018,'#77766a');band(z1,z2,x-.91,x+.91,.022,'#858278');faces=detailFaces;for(let i=0;i<5;i++){const zz=z1+i*segment/5;band(zz,zz+.16,x-.86,x+.86,.032,i%2?'#645747':'#554b3e')}faces=trackFaces;for(const off of [-.55,.55]){band(z1,z2,x+off-.055,x+off+.055,.044,'#55534b');band(z1,z2,x+off-.035,x+off+.035,.065,'#b4b1a4')}}}
 }
+// Broad aerial countryside: coarse, world-anchored field parcels, independent of flight path.
+if(air){
+ const step=36,extent=Math.ceil(480*range/step),base=Math.floor(travel/step),cols=ww1?warGround:groundCols,fieldColors=[...cols,'#96936c','#8b885f','#a09a77','#697b59'],offset=(ix,iz)=>{const q=rand((ix+1000)*7919+(iz+100000)*1877);return [(q()-.5)*step*.38,(q()-.5)*step*.38]},vertex=(ix,iz)=>{const q=offset(ix,iz);return [ix*step+q[0],-.025,iz*step-travel+q[1]]};
+ faces=terrainFaces;
+ for(let iz=base-extent;iz<=base+extent;iz++)for(let ix=-extent;ix<=extent;ix++){
+  const q=rand((ix+1000)*331+(iz+100000)*4973),A=vertex(ix,iz),B=vertex(ix+1,iz),C=vertex(ix+1,iz+1),D=vertex(ix,iz+1),color=fieldColors[Math.floor(q()*fieldColors.length)];add([A,B,C,D],color);
+  const center=[(A[0]+C[0])/2,0,(A[2]+C[2])/2],dist=Math.hypot(center[0]-actorX,center[2]-actorZ);
+  if(dist>far*.92)continue;
+  const edge=(a,b,width,c)=>{const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1,px=-dz/l*width,pz=dx/l*width;add([[a[0]+px,.006,a[2]+pz],[b[0]+px,.006,b[2]+pz],[b[0]-px,.006,b[2]-pz],[a[0]-px,.006,a[2]-pz]],c)};
+  if(ix%5===2||ix%5===-3)edge(A,D,1.1,'#8d806a');else if(q()<.55)edge(A,D,.30,'#526449');
+  if(iz%7===2||iz%7===-5)edge(A,B,1.1,'#8d806a');else if(q()<.55)edge(A,B,.30,'#526449');
+  if(dist<far*.68&&q()<.36){const xx=center[0]+(q()-.5)*15,zz=center[2]+(q()-.5)*15;faces=detailFaces;for(let k=0;k<3;k++){const tx=xx+k*2.3,tz=zz+(q()-.5)*5;cone(tx,0,tz,1.5,3.4,['#52634a','#687957','#758263'],5)}faces=terrainFaces}
+  if(dist<far*.48&&q()<.09&&Math.abs(center[0])>14){faces=detailFaces;const xx=center[0],zz=center[2];box(xx,1.1,zz,3.8,2.2,3.4,['#b1a28b','#80745f','#97866e']);box(xx,2.35,zz,4.1,.35,3.7,['#8a715b','#655346','#78604c']);faces=terrainFaces}
+ }
+}
 // World anchored landscape strips, shared by both renderers.
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
  const z1=n*segment-travel,z2=z1+segment,r=rand((n+100000)*1879+sceneA*37+sceneB*53);
  faces=terrainFaces;
  if(water&&!barge){const bank=28;for(const side of [-1,1]){const a=side<0?-96*range:bank,b=side<0?-bank:96*range;band(z1,z2,a,b,-.005,ww1?warGround[Math.floor(r()*4)]:['#788361','#858b68','#707c59'][Math.floor(r()*3)]);}}
- if(air){for(const side of [-1,1])for(let k=0;k<3;k++){const x=side*(5+k*10*range),a=Math.min(x,x+side*9*range),b=Math.max(x,x+side*9*range);band(z1,z2,a,b,.002,(ww1?warGround:['#87966c','#a49b70','#77895f','#b0a77e'])[Math.floor(rand((Math.floor(n/6)+100000)*331+k*71+side*17)()*4)]);}}
+
  faces=vergeFaces;
  if(barge){for(const side of [-1,1]){let x=side*4.4;band(z1,z2,x-.24,x+.24,.012,'#a19a83');band(z1,z2,side<0?-7.1:5.1,side<0?-5.1:7.1,.016,'#b1a18a');}}
  if(!water&&!air&&!rail){for(const side of [-1,1]){let x=side*4.0;band(z1,z2,x-.22,x+.22,.025,'#5d6852');}}
@@ -977,7 +992,7 @@ for(const layer of [detailFaces,trackFaces]){faces=layer;flush(true)}
 
 function rotate(p,yaw,rx=0){const cx=Math.cos(rx),sx=Math.sin(rx),yy=p[1]*cx-p[2]*sx,zz=p[1]*sx+p[2]*cx,c=Math.cos(yaw),s=Math.sin(yaw);return[p[0]*c+zz*s,yy,-p[0]*s+zz*c]}
 function box(x,y,z,ww,hh,dd,colors,angle=0,rx=0){let pts=[[-ww/2,-hh/2,-dd/2],[ww/2,-hh/2,-dd/2],[ww/2,hh/2,-dd/2],[-ww/2,hh/2,-dd/2],[-ww/2,-hh/2,dd/2],[ww/2,-hh/2,dd/2],[ww/2,hh/2,dd/2],[-ww/2,hh/2,dd/2]].map(p=>{let q=rotate(p,angle,rx);return[q[0]+x,q[1]+y,q[2]+z]});for(const [idx,c] of [[[0,1,2,3],colors[1]],[[4,7,6,5],colors[2]],[[0,3,7,4],colors[1]],[[1,5,6,2],colors[2]],[[3,2,6,7],colors[0]],[[0,4,5,1],colors[1]]])add(idx.map(i=>pts[i]),c)}
-function closeDetail(x,y,z,range=30){if(gpu)return Math.hypot(x-focusX,z-focusZ)<range;const q=cameraPoint([x,y,z]);return q[2]>-3&&q[2]<range&&Math.abs(q[0])<Math.max(8,q[2]*.9)}
+function closeDetail(x,y,z,range=30){if(gpu)return (air?Math.hypot(x-focusX,y-focusY,z-focusZ):Math.hypot(x-focusX,z-focusZ))<range;const q=cameraPoint([x,y,z]);return q[2]>-3&&q[2]<range&&Math.abs(q[0])<Math.max(8,q[2]*.9)}
 function roundedSolid(x,y,z,rx,ry,rz,colors,angle=0,tilt=0,steps=10){const rings=[];for(const v of [-Math.PI/2,-Math.PI/4,0,Math.PI/4,Math.PI/2]){let ring=[];for(let i=0;i<steps;i++){const a=i*Math.PI*2/steps,p=rotate([rx*Math.cos(a)*Math.cos(v),ry*Math.sin(v),rz*Math.sin(a)*Math.cos(v)],angle,tilt);ring.push([x+p[0],y+p[1],z+p[2]])}rings.push(ring)}for(let k=0;k<4;k++)for(let i=0;i<steps;i++){const j=(i+1)%steps;add([rings[k][i],rings[k][j],rings[k+1][j],rings[k+1][i]],colors[(i%steps<steps/2?2:1)+(k===3?-1:0)])}}
 function ringMesh(rings,c){const n=rings[0].length;for(let r=0;r<rings.length-1;r++){for(let i=0;i<n;i++){const j=(i+1)%n,pts=[rings[r][i],rings[r][j],rings[r+1][j],rings[r+1][i]],u=pts[1].map((v,k)=>v-pts[0][k]),v=pts[3].map((q,k)=>q-pts[0][k]),N=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...N)||1,light=clamp(.52+(.42*N[0]+.78*N[1]-.44*N[2])/len*.49,0,1);add(pts,meshTone(c,light))}}add(rings[0].slice().reverse(),c[1]);add(rings.at(-1),c[0])}
 function actorTransform(x,z,yaw,alt=0){return p=>{const q=rotate(p,yaw);return[x+q[0],alt+q[1],z+q[2]]}}
@@ -1191,7 +1206,7 @@ for(let n=slot0-Math.ceil(18*range);n<=slot0+Math.ceil(18*range);n++){
  if(barge){for(const side of [-1,1]){let x=road(z)+side*(4.7+r()*.25);grass(x,z,n*31+side);if(n%3===0)bush(x+side*3,z,.55+r()*.35,r()*6);if(n%7===0)tree3(x+side*5,z,3+r()*2,n*17+side);if(n%5===0)box(x,.36,z,.17,.72,.17,['#8c7960','#65543f','#a28e70']);}
  if(n%19===0){let x=road(z)+9;box(x,.65,z,3,1.3,4,['#a99b83','#786e5b','#8c806c']);box(x,1.4,z,3.4,.22,4.4,['#827969','#625b4e','#978a76']);}}
  else if(water){if(n%13===0){let side=n%2?1:-1,x=side*(32+r()*6);box(x,.25,z,9,.5,8,['#9c9a80','#747960','#878b70']);tree3(x,z,3.5,n*19);}}
- else if(air){for(const side of [-1,1]){const x=side*(13+r()*15);if(n%2===0){tree3(x,z,3+r()*2,n*23+side);bush(x+side*3,z,.7+r()*.5,r()*6)}if(n%7===0){building(x+side*9,z,'farm');tree3(x+side*15,z+3,4,n*37+side)}if(n%3===0){box(side*10,.42,z,.12,.84,.12,['#a08c6c','#71634e','#88765c']);box(side*10,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}}
+ else if(air){if(!stationary&&flightAltitude(progress,true,type)>8)continue;for(const side of [-1,1]){const x=side*(13+r()*15);if(n%2===0){tree3(x,z,3+r()*2,n*23+side);bush(x+side*3,z,.7+r()*.5,r()*6)}if(n%7===0){building(x+side*9,z,'farm');tree3(x+side*15,z+3,4,n*37+side)}if(n%3===0){box(side*10,.42,z,.12,.84,.12,['#a08c6c','#71634e','#88765c']);box(side*10,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}}
  else if(rail){if(n%6===0){let x=road(z)+3.2;post(x,z);box(x,.42,z,.38,.84,.38,['#9a927b','#676456','#817b68']);}}
  else if(n%4===0){for(const side of [-1,1]){let x=road(z)+side*5;box(x,.45,z,.12,.9,.12,['#a08c6c','#71634e','#88765c']);box(x,.55,z+1.5,.10,.10,3,['#a08c6c','#71634e','#88765c']);}}
 }
