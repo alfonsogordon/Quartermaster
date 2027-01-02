@@ -952,7 +952,7 @@ for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
   // Mud-stained tyre tracks and short uneven boards are surface-only visual details.
   if(n%9===0){for(let k=0;k<5;k++)band(z1+.2+k*.25,z1+.32+k*.25,-.85,.78,.027,'#796449',.65)}
  }
- if(rail||railSight){const centers=rail?[0]:[-11];for(const x of centers){if(!rail){faces=roadFaces;band(z1,z2,x-1.25,x+1.25,.012,'#74776d')}faces=detailFaces;for(let i=0;i<3;i++)band(z1+i,z1+i+.16,x-.86,x+.86,.024,'#554b3e');faces=trackFaces;for(const off of [-.55,.55])band(z1,z2,x+off-.048,x+off+.048,.045,'#aaa99a')}}
+ if(rail||railSight){const centers=rail?[0]:[-11];for(const x of centers){faces=roadFaces;band(z1,z2,x-1.15,x+1.15,.018,'#77766a');band(z1,z2,x-.91,x+.91,.022,'#858278');faces=detailFaces;for(let i=0;i<5;i++){const zz=z1+i*segment/5;band(zz,zz+.16,x-.86,x+.86,.032,i%2?'#645747':'#554b3e')}faces=trackFaces;for(const off of [-.55,.55]){band(z1,z2,x+off-.055,x+off+.055,.044,'#55534b');band(z1,z2,x+off-.035,x+off+.035,.065,'#b4b1a4')}}}
 }
 // World anchored landscape strips, shared by both renderers.
 for(let n=slot0-tileRange;n<=slot0+tileRange;n++){
@@ -1091,8 +1091,9 @@ function freight(z,player=false,overrideX=null,overrideAngle=null,cargo=null,mov
  p(0,1.43,1.79,.19,.22,.10,brass);const spin=moving?t*3.2:0;
  for(const side of [-1,1]){for(const zz of [-1.05,-.02,1.02]){const q=T([side*.55,.48,zz]);wheelMesh(q[0],q[1],q[2],.435,.14,angle,spin,'#777568')}const yy=.48+Math.cos(spin)*.16,shift=Math.sin(spin)*.16;p(side*.65,yy,shift,.075,.09,2.10,iron);p(side*.65,.59,1.13,.19,.24,.48,iron)}
  smoke(chimney[0],chimney[2],2.38);
+ if(moving&&closeDetail(x,1,z,35))for(const side of [-1,1])for(let n=0;n<3;n++){const age=(t*1.8+n/3)%1,q=T([side*(.7+age*.65),.40+age*.24,1.12-age*.55]),r=.10+age*.23;add([[q[0]-r*right[0],q[1]-r,q[2]-r*right[2]],[q[0]+r*right[0],q[1]-r,q[2]+r*right[2]],[q[0]+r*right[0],q[1]+r,q[2]+r*right[2]],[q[0]-r*right[0],q[1]+r,q[2]-r*right[2]]],'#d5d6cc',(1-age)*.24)}
  for(let i=1;i<=3;i++){const zz=z-sign*i*4.15,xx=road(zz)+offset,aa=Math.atan2(sign*(road(zz+.6)-road(zz-.6)),sign*1.2),U=actorTransform(xx,zz,aa),q=(y,w,h,l,c)=>box(xx,y,zz,w,h,l,c,aa),part=(x,y,z,w,h,l,c)=>{const v=U([x,y,z]);box(v[0],v[1],v[2],w,h,l,c,aa)};q(.49,1.43,.22,3.55,iron);for(const side of [-1,1])for(const dz of [-1.15,1.15]){const v=U([side*.55,.33,dz]);wheelMesh(v[0],v[1],v[2],.285,.13,aa,spin,'#6d6b5d')}part(0,.53,1.93,.15,.12,.35,iron);
- if(i===1){q(.95,1.4,.83,3.3,dark);q(1.40,1.25,.18,2.9,coal);for(let n=0;n<5;n++)part((n%2-.5)*.48,1.48,-1+n*.45,.48,.18,.42,coal)}
+ if(i===2&&cargo&&/tank transport/i.test(cargo.name)){q(.85,1.47,.47,2.5,dark);q(1.25,1.22,.48,2.15,iron);q(1.57,.76,.3,.94,iron)}else if(i===1){q(.95,1.4,.83,3.3,dark);q(1.40,1.25,.18,2.9,coal);for(let n=0;n<5;n++)part((n%2-.5)*.48,1.48,-1+n*.45,.48,.18,.42,coal)}
  else{q(.75,1.45,.38,3.3,wood);for(const side of [-1,1])for(let n=0;n<5;n++)part(side*.72,.93,-1.35+n*.66,.07,.55,.08,iron);for(const dz of [-.88,.47])part(0,1.02,dz,1.19,.62,1.06,wood)}}
 }
 function aircraft(x,y,z,angle=0,k=1){const cloth=['#e4d6af','#9b9c79','#c1bc96'],olive=['#989b72','#606952','#7c8562'],p=(xx,yy,zz,w,h,l,c)=>{let q=rotate([xx*k,yy*k,zz*k],angle);box(x+q[0],y+q[1],z+q[2],w*k,h*k,l*k,c,angle)};p(0,.15,0,.47,.36,2.18,olive);p(0,.07,.12,2.7,.09,.65,cloth);if(s.xp<WW1_LIMIT){p(0,.72,.12,2.7,.09,.66,cloth);for(let side of [-1,1]){p(side*.92,.39,.25,.07,.65,.07,olive);p(side*.92,.39,-.1,.07,.65,.07,olive)}}p(0,.39,-.84,.08,.49,.45,olive);p(0,.17,-.83,1.02,.065,.35,cloth);p(0,.16,1.12,.1,.64,.07,olive);p(0,.28,.3,.31,.12,.28,['#9ab3b3','#5d7777','#72918f']);for(let side of [-1,1])p(side*.28,-.10,.33,.13,.32,.32,olive)}
@@ -1215,6 +1216,13 @@ for(let n=slot0-Math.ceil(22*range);n<=slot0+Math.ceil(22*range);n++){
   box(xx+side*2,1.2,z,4,2.4,5,stone);box(xx+side*2,2.55,z,4.5,.3,5.5,wood);
  }
  if(air&&n%31===0){for(const side of [-1,1]){let xx=side*15;box(xx,.9,z,3,1.8,4,stone);box(xx,1.95,z,3.5,.3,4.5,wood);}}
+}
+// Period railway furniture, anchored to the same track coordinates.
+if(rail||railSight){
+ const offset=rail?0:-11,wood=['#978367','#574b3c','#75634c'],metal=['#777a70','#42483e','#596052'],brick=['#a38a72','#765b49','#8b7059'],white=['#d5cbb4','#958c78','#b6ad98'];
+ for(let n=Math.floor((travel-75)/14);n<=Math.ceil((travel+100)/14);n++){const zz=n*14-travel,xx=road(zz)+offset+3.2;box(xx,2.05,zz,.14,4.1,.14,wood);box(xx,3.75,zz,.95,.10,.12,wood);for(const dx of [-.38,0,.38]){box(xx+dx,3.87,zz,.10,.15,.10,white);const next=road(zz+14)+offset+3.2;line3([xx+dx,3.95,zz],[next+dx,3.95,zz+14],.009,'#54554b')}}
+ for(let n=Math.floor((travel-60)/70);n<=Math.ceil((travel+85)/70);n++){const zz=n*70-travel+8,xx=road(zz)+offset-2.0;box(xx,1.75,zz,.14,3.5,.14,white);box(xx,3.12,zz,.18,.18,.18,metal);box(xx-.52,3.12,zz,1.05,.19,.10,['#a94e40','#733b31','#8e4236']);box(xx-.67,3.12,zz-.06,.16,.19,.025,white);box(xx,2.68,zz,.20,.25,.20,metal);if(blackoutLight()>.01)lampGlow(xx,2.68,zz+.13,.09,blackoutLight()*.65);}
+ if(rail&&stationary){const zz=actorZ,xx=road(zz)+2.45;box(xx,.24,zz,2.4,.48,20,brick);box(xx,.51,zz,2.48,.08,20,white);building(road(zz)+5.1,zz+3,'rail');building(road(zz)+5.1,zz-5,'rail');const sx=road(zz+11)-3.6;box(sx,.78,zz+11,2.1,1.56,2.4,brick);box(sx,2.02,zz+11,2.25,.92,2.55,wood);box(sx,2.56,zz+11,2.5,.16,2.8,metal);for(const dz of [-.8,0,.8])box(sx+1.14,2.08,zz+11+dz,.03,.52,.61,white);for(let n=0;n<5;n++)box(xx+.65,.78,zz-6+n*.72,.56,.46,.58,wood);}
 }
 if(railSight){const z=ambientTrainZ(motionTime,sceneA,sceneB);if(z!==null)freight(z)}
 const dest=PLACES[j.to],locZ=destinationZ;
