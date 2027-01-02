@@ -1,0 +1,33 @@
+name: Archive verified Alpha 19 release
+on:
+  push:
+    branches: [maintenance/alpha19-archive]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preserve exact published artifacts and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: 31f89b82b59ac42c32a433c479489890cfd51b53
+        run: |
+          set -euo pipefail
+          TAG=alpha19-before-alpha20
+          RUN=53226775928
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.head_sha' | grep -Fx "$BASE"
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.conclusion' | grep -Fx success
+          gh api "repos/$GH_REPO/actions/artifacts/18437150100/zip" > TheSupplyCorps-Alpha19-Web.zip
+          gh api "repos/$GH_REPO/actions/artifacts/18436426593/zip" > TheSupplyCorps-Alpha19-Signed-APK.zip
+          unzip -t TheSupplyCorps-Alpha19-Web.zip
+          unzip -t TheSupplyCorps-Alpha19-Signed-APK.zip
+          sha256sum TheSupplyCorps-Alpha19-*.zip > SHA256SUMS.txt
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$BASE"
+          fi
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.sha' | grep -Fx "$BASE"
+          gh release create "$TAG" --verify-tag --prerelease --latest=false --title "Alpha 19 rollback archive" --notes "Exact published Alpha 19 web and signed APK from successful run $RUN. This archive does not change the live release." TheSupplyCorps-Alpha19-Web.zip TheSupplyCorps-Alpha19-Signed-APK.zip SHA256SUMS.txt
+          gh release view "$TAG" --json tagName,assets,url
